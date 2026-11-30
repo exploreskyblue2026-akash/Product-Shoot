@@ -85,13 +85,35 @@ def auto_sync_queue(s: Session) -> int:
 
 
 def load_shoot_sheet(s: Session) -> dict:
-    """Create studio queue items ONLY for the codes in the shoot sheet. Nothing else is queued."""
+    """Push the shoot-sheet codes into the Studio queue - but skip any code that resolves to a real Library product
+    yet has had literally NO photo fetched for it at all (the exact state the Inspector shows as 'No library photos
+    (added directly to the queue)').
+
+    This used to call load_items() with EVERY code in the shoot sheet unconditionally, so pressing this button on a
+    freshly-imported sheet - before the Library's research had any chance to even fetch a photo - filled Studio
+    with a wall of bare, photo-less 'No photo' rows for products nobody had looked at yet: a fourth, independent
+    door into Studio that bypassed the one research agent, on top of the manual-push confirmation (5.10.0), the
+    hidden auto_sync_queue (5.10.3) and the 'Or queue just these codes' box (5.10.4) already closed this session.
+
+    This check is deliberately narrower than "ready": a code whose Library research has actually run - it has a
+    photo on file, even one flagged too small/blurry and awaiting a person's 'Use anyway' - still goes to Studio as
+    'needs_photo', exactly as before; that judgement call belongs there. Only a code with zero research done at all
+    is held back, left in the Library's own queue to be picked up by the normal research flow; nothing is lost."""
     items = get_setting(s, "shoot_list", []) or []
     if not items:
         raise ValueError("No shoot sheet loaded. Add it on the Product Library page first.")
-    items = [{**it, "priority": n + 1} for n, it in enumerate(items)]
-    r = load_items(s, items)
-    log(s, "v2", f"Shoot sheet loaded: {r['added']} new, {r['updated']} updated, {r['waiting']} waiting, {r['missing']} not in master")
+    def _never_researched(key: str) -> bool:
+        return bool(key) and s.scalar(select(LibImage.id).where(LibImage.key == key)) is None
+    to_push, not_ready = [], 0
+    for n, it in enumerate(items):
+        if _never_researched(it.get("key")):
+            not_ready += 1
+            continue
+        to_push.append({**it, "priority": n + 1})
+    r = load_items(s, to_push) if to_push else {"added": 0, "updated": 0, "waiting": 0, "missing": 0, "total": 0}
+    r["sheet_total"], r["not_ready"] = len(items), not_ready
+    log(s, "v2", f"Shoot sheet loaded: {r['added']} new, {r['updated']} updated, {r['waiting']} waiting, {r['missing']} not in master"
+                 + (f", {not_ready} never researched yet (left in the Library queue)" if not_ready else ""))
     s.commit()
     return r
 

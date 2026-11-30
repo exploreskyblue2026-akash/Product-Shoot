@@ -341,7 +341,7 @@ async function setAuto(body){try{await api("/api/autopilot",{method:"POST",body}
 $("#ap").addEventListener("click",()=>{const on=$("#ap").getAttribute("aria-checked")!=="true";setAuto({autopilot:on});toast(on?"Autopilot on":"Autopilot off")});
 document.querySelectorAll(".mode [data-mode]").forEach(b=>b.addEventListener("click",async()=>{if(b.getAttribute("aria-checked")=="true")return;
   try{await api("/api/autopilot",{method:"POST",body:{pipeline_mode:b.dataset.mode}});cur=null;P=null;toast(b.dataset.mode=="v2"?"Shoot sheet mode: only the codes and shots in the sheet":"Add input mode");await refresh()}catch(e){toast(e.message)}}));
-$("#v2-load").addEventListener("click",async()=>{try{const r=await api("/api/v2/load-shoot",{method:"POST"});toast(`${r.total} codes: ${r.total-r.waiting-r.missing} ready to generate, ${r.waiting} waiting for photo/cut-out, ${r.missing} not in master`);await refresh()}catch(e){toast(e.message)}});
+$("#v2-load").addEventListener("click",async()=>{try{const r=await api("/api/v2/load-shoot",{method:"POST"});const sheetTotal=r.sheet_total??r.total;toast(`${sheetTotal} codes in the sheet: ${r.added+r.updated} ready and sent to Studio, ${r.not_ready||0} not researched yet (left in the Library queue), ${r.missing} not in master`);await refresh()}catch(e){toast(e.message)}});
 $("#v2-codes-add").addEventListener("click",async()=>{const v=$("#v2-codes").value.trim();if(!v)return toast("Type at least one product code");
   try{const r=await api("/api/v2/queue-codes",{method:"POST",body:{text:v}});$("#v2-codes").value="";
     // A code with no researched photo yet is never added here half-built any more - it's sent to the Library's own

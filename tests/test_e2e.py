@@ -385,6 +385,31 @@ def test_v2_queue_codes_routes_unresearched_code_to_library_not_studio():
     assert lq["BBG64/GY"]["prep"]["state"] == "waiting"              # picked up by the Library's own queue instead
 
 
+def test_v2_load_shoot_sheet_skips_unresearched_codes():
+    """'Load shoot sheet into queue' used to call load_items() with EVERY code in the shoot sheet, ready or not - so
+    pressing it right after importing a sheet (before the Library's research had run) filled Studio with a wall of
+    bare 'No photo' rows. This was the fourth, independent door into Studio that bypassed the one research agent,
+    on top of the manual-push confirmation, the hidden auto_sync_queue, and the 'queue just these codes' box already
+    fixed this session. A code that isn't ready yet must be left in the Library's own queue, not pushed to Studio as
+    a broken row."""
+    import io, openpyxl
+    c = client()
+    LIB = Path(__file__).parent / "library"
+    wb = openpyxl.Workbook(); ws = wb.active
+    ws.append(["SHOOT"]); ws.append(["BBG64/GY"])             # a real master-sheet code, never researched
+    b = io.BytesIO(); wb.save(b)
+    c.post("/api/library/upload", files=[("files", ("master.xlsx", (LIB / "master.xlsx").read_bytes(), "x/y")),
+                                         ("files", ("bbgshoot2.xlsx", b.getvalue(), "x/y"))])
+    wait_job(c)
+    r = c.post("/api/v2/load-shoot").json()
+    assert r["added"] == 0 and r["not_ready"] == 1, r
+    st = c.get("/api/state").json()
+    assert "BBG64/GY" not in {q["code"] for q in st["queue"]}        # not in Studio
+    lq = {x["code"]: x for x in c.get("/api/library").json()["lqueue"]}
+    state = (lq["BBG64/GY"].get("prep") or {}).get("state", "waiting")   # untouched import: no prep yet = waiting
+    assert state == "waiting", state                                 # still sitting in the Library's own queue
+
+
 def test_v2_load_items_shows_the_typed_code_not_the_internal_product_id():
     """Studio must show the exact code typed/pasted in the Library, so a person can match a row in one queue to the
     other by eye. A product imported from a store export keeps a separate, internal `product_id` (a derived SKU
@@ -539,7 +564,9 @@ def test_shoot_sheet_with_original_photos():
     try:
         c.post("/api/autopilot", json={"pipeline_mode": "v2", "autopilot": True, "auto_approve": True})
         r = c.post("/api/v2/load-shoot").json()
-        assert r["total"] == 3 and r["waiting"] == 1, r
+        # PEN20/BK has had no photo fetched at all - it stays in the Library's own queue rather than landing in
+        # Studio as a bare "needs_photo" row (see load_shoot_sheet()'s docstring).
+        assert r["total"] == 2 and r["not_ready"] == 1 and r["waiting"] == 0, r
         while pipeline.tick():
             pass
     finally:
@@ -552,7 +579,7 @@ def test_shoot_sheet_with_original_photos():
     rd = c.get(f"/api/products/{allp['PEN20/RD']['id']}").json()
     assert [s["no"] for s in ye["shots"] if s["image"]] == [1, 2]                  # only the listed shots
     assert [s["no"] for s in rd["shots"] if s["image"]] == [1, 2, 3, 4]            # blank = default (all 4)
-    assert allp["PEN20/BK"]["stage"] == "needs_photo"
+    assert "PEN20/BK" not in allp                                                 # never researched -> not in Studio
     assert 1 in seen["refs"]                                                       # YE got its second angle
     c.post("/api/autopilot", json={"autopilot": False})
 
