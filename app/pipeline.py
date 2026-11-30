@@ -224,7 +224,9 @@ def process(pid: int, only: list[int] | None = None):
         retries = int(get_setting(s, "retries", 0))
         qc_mode = get_setting(s, "qc_mode", "light")
         cap = _effective_cap(s, p)
-        hero_gate = bool(get_setting(s, "hero_gate", True))
+        # Autopilot always makes every requested shot: a hero that fails QC is still shown for review with the rest,
+        # instead of stopping after shot 1 and waiting for a click. The gate only applies to manual runs.
+        hero_gate = bool(get_setting(s, "hero_gate", True)) and not get_setting(s, "autopilot", False)
         # only verified (not discarded) photos of this exact code: our store first, then the brand site, then the rest
         rank = {"front": 0, "unknown": 1, "": 1, "angle": 2, "side": 3}     # whole-product views first
         src_of = {i.path: i.source for i in s.scalars(select(lib.LibImage).where(

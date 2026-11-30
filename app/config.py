@@ -2,7 +2,10 @@
 import os
 from pathlib import Path
 
-APP_VERSION = ("5.10.7 (The real 'No photo' cause: researched products HAD photos (the Inspector showed them) but every "
+APP_VERSION = ("5.10.8 (Autopilot now always makes all requested shots: the 'stop if the hero fails QC' gate only applies "
+               "to manual runs, so autopilot no longer halts after shot 1 waiting for a click. Failed-QC shots still land in "
+               "review with the rest.)\n"
+               "5.10.7 (The real 'No photo' cause: researched products HAD photos (the Inspector showed them) but every "
                "one was flagged 'too small (need 1500px+)' or 'blurry', and Studio's readiness check treated any flag as "
                "'no usable photo'. Quality flags are now advisory everywhere: a non-discarded, non-skipped photo is usable, "
                "the Library auto-accepts its best photo during research, its status shows 'ready' with a warning note, and "
