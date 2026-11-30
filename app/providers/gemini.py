@@ -223,9 +223,9 @@ class GeminiProvider:
         """Shopify description from the product memory only: no invented claims."""
         import json as _j
         prompt = (
-            "Write a Shopify product description, in simple HTML (<p> and one <ul> of 3-5 <li>), 70-130 words, for: "
+            "Write a Shopify product description, in simple HTML (one or two <p> and one <ul> of 4-6 <li>), 110-180 words, for: "
             f"{ctx.get('title')} (brand {ctx.get('brand')}, type {ctx.get('type')}). Use ONLY these verified facts, never "
-            f"invent sizes, materials, counts or claims that are not listed: {_j.dumps(ctx.get('facts') or {}, ensure_ascii=False)[:3000]}.\n\n"
+            f"invent sizes, materials, counts or claims that are not listed: {_j.dumps(ctx.get('facts') or {}, ensure_ascii=False)[:9000]}.\n\n"
             "Write like an in-house retail copywriter for an established store, not a dropshipper or an ad. Concretely: "
             "lead with what the product is and its single most useful fact, in plain declarative sentences; weave in the "
             "brand name, product type and one or two real material/use words naturally for search, without repeating any "

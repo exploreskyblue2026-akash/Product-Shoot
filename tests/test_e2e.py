@@ -1736,3 +1736,24 @@ def test_colour_check_catches_outright_mismatch_cheaply():
     # nothing locked to check against -> never blocks
     ok, _ = planner.colour_check(solid((20, 20, 200)), {"appearance": {}})
     assert ok
+
+
+def test_copy_from_research_and_reviewed_copy_wins():
+    from app.db import SessionLocal, LibProduct, Product
+    from app import shopq
+    from sqlalchemy import select
+    with SessionLocal() as s:
+        lp = LibProduct(key="COPYT1", product_id="COPY-T1", name="Test notebook", brand="ACME", category="notebook",
+                        data={"plan": {"json": {"identity": {"type": "notebook"}, "in_the_box": ["1 notebook"]}},
+                              "web": {"description": "A5 dotted notebook"}})
+        s.add(lp); s.flush()
+        f = shopq.research_facts(lp)
+        assert f["identity"]["type"] == "notebook" and f["brand_website"]["description"] == "A5 dotted notebook"
+        out = shopq.prepare_copy(s, lp)
+        assert out["title"] and out["description"]
+        p = Product(code="COPY-T1", name="Test notebook", data={"lib_key": "COPYT1"})
+        s.add(p); s.commit()
+        lp.data = {**lp.data, "copy_edited": {"title": "My title", "description": "<p>Mine</p>"}}
+        s.commit()
+        assert shopq.info_for(s, p)["title"] == "My title"
+        assert shopq.description_for(s, p) == "<p>Mine</p>"

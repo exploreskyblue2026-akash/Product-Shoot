@@ -2,7 +2,14 @@
 import os
 from pathlib import Path
 
-APP_VERSION = ("5.10.9 (No plan-approval friction: 'Shot plan needs approval in the Library' no longer blocks generation by "
+APP_VERSION = ("5.11.0 (Brand props reach the hero: brand shot-card rules are now mandatory in the analysis (they override the "
+               "generic 'at most 2-3 props' limit), the hero uses the brand's hero props or signature props, and saving a brand "
+               "re-analyses that brand's products - before, cached plans made earlier were reused so brand edits never showed. "
+               "Product copy from full research: the title and description are written during Library research from the "
+               "analysis, brand website, our store and the master sheet (not just the short memory). Shopify review: the "
+               "preview shows the approved images plus an editable title/description; your saved copy is what gets pushed, "
+               "and 'Rewrite from research' redrafts it. 49/49 tests pass.)\n"
+               "5.10.9 (No plan-approval friction: 'Shot plan needs approval in the Library' no longer blocks generation by "
                "default. Plan approval now defaults to Never (Admin can still choose Flagged/Always); the analysis's doubts "
                "are kept as notes. Existing installs are switched once, and products already parked for approval are "
                "released back into the queue automatically.)\n"

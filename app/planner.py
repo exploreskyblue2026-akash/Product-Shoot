@@ -31,7 +31,7 @@ SLOT_STATIC = {
             "low 3/4; boxy -> 3/4 at 30-45 deg; soft -> eye level). 85-100mm look (50-85mm for top-down), never wide angle. "
             "Product 55-70% of the frame, at least 8% clean margin, nothing cropped, f/8-f/11 so the whole product is sharp. "
             "One simple surface (plus a plain wall only when not top-down); no window, furniture edge or line through the "
-            "product. At most 2-3 small props at the edges, never overlapping the product.",
+            "product. Related props around the product (as many as the brand rules call for), never overlapping it.",
     "lifestyle": "LIFESTYLE: the product in its owner's real world. 35-50mm look, product 30-45% of the frame and clearly "
                  "the focus. A real moment, 3-5 props the owner really has, part of a person allowed (never a face). "
                  "Background tells the place, softly out of focus.",
@@ -251,7 +251,8 @@ def _brand(s: Session, lp: LibProduct) -> tuple[str, dict]:
             bits = [f"{f}: {card[f]}" for f in ("angle", "scene", "background", "props", "pose", "extra")
                     if card.get(f) and not (f == "angle" and card[f] == "auto")]
             if bits:
-                lines.append(f"Brand rule for {kind}: " + "; ".join(bits))
+                lines.append(f"Brand rule for {kind} (MANDATORY - overrides the generic slot limits above; every prop "
+                             f"listed here must appear in this shot's props): " + "; ".join(bits))
     return "\n".join(lines), d
 
 
@@ -285,7 +286,15 @@ def make_plan(s: Session, key: str, prov, charge=None) -> dict:
              "official_website": {k: v for k, v in (ld.get("web") or {}).items() if k in ("url", "title", "description", "dimensions")},
              "skyblue_store": {"title": (ld.get("store") or {}).get("title", ""), "description": ld.get("store_description", "")}}
     busy = any(w in (lp.name or "").lower() for w in ("set", " x", "pack", "assorted", "colours", "colors"))
-    prompt = INSTRUCTIONS.format(slots="\n".join(f"- {v}" for v in SLOT_STATIC.values()), hero_props="0-1 small props, the set itself is busy" if busy else "1-3 small props at the edges",
+    _, bd0 = _brand(s, lp)
+    hero_card = ((bd0.get("shots") or {}).get("hero") or {})
+    if hero_card.get("props"):
+        hero_props = f"the brand's hero props ({hero_card['props']}) - all of them, arranged around the product"
+    elif bd0.get("signature_props"):
+        hero_props = f"3-5 related props drawn from the brand's signature props ({bd0['signature_props']}), around the product"
+    else:
+        hero_props = "0-1 small props, the set itself is busy" if busy else "2-4 related props around the product"
+    prompt = INSTRUCTIONS.format(slots="\n".join(f"- {v}" for v in SLOT_STATIC.values()), hero_props=hero_props,
                                  look=house_look(s), static=static_rules(s), brand=brand_txt,
                                  facts=json.dumps(facts, ensure_ascii=False), schema=json.dumps(SCHEMA, ensure_ascii=False))
     model = or_gate(s, get_setting(s, "model_planner", ""))

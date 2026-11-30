@@ -96,6 +96,52 @@ def _sheet_row(listing: dict, codes: set) -> dict | None:
 
 
 # ---------------------------------------------------------------- what we would write
+def research_facts(lp) -> dict:
+    """Everything the research step learned about this product, for the title and description: the analysis
+    (identity, materials, size, features, what's in the box, who it's for), the brand's own website, our store and
+    the master sheet. Previously only the short product memory was used, so copy came out thin."""
+    if lp is None:
+        return {}
+    ld = lp.data or {}
+    pj = ((ld.get("plan") or {}).get("json") or {})
+    web = ld.get("web") or {}
+    f = {"name": lp.name, "brand": lp.brand, "category": lp.category,
+         "memory": ((ld.get("memory") or {}).get("facts") or {}),
+         "identity": pj.get("identity"), "appearance": {k: (pj.get("appearance") or {}).get(k)
+                                                         for k in ("colours", "materials", "finish", "pattern")},
+         "size": pj.get("size"), "use": pj.get("use"), "features": pj.get("features"),
+         "in_the_box": pj.get("in_the_box"), "audience": pj.get("audience"), "hero_features": pj.get("hero_features"),
+         "brand_website": {k: web.get(k) for k in ("title", "description", "dimensions") if web.get(k)},
+         "our_store": {"title": (ld.get("store") or {}).get("title", ""), "description": ld.get("store_description", "")},
+         "sheet": {k: ld.get(k) for k in ("sheet_material", "sheet_audience", "contents", "key_features", "origin") if ld.get(k)}}
+    return {k: v for k, v in f.items() if v not in (None, "", {}, [])}
+
+
+def prepare_copy(s: Session, lp, prov=None, force: bool = False) -> dict:
+    """Write the Shopify title and description during research, so they are ready (and reviewable) before push."""
+    if lp is None:
+        return {}
+    ld = lp.data or {}
+    if force:
+        ld = {k: v for k, v in ld.items() if k not in ("ai_title", "ai_description")}
+        lp.data = ld
+    if prov is None:
+        from .providers import get_provider
+        prov = get_provider()
+    model = or_gate(s, get_setting(s, "model_planner", ""))
+    facts = research_facts(lp)
+    if not ld.get("ai_title"):
+        title = prov.seo_title({"raw_name": lp.name or lp.product_id, "brand": lp.brand or "", "type": lp.category or "",
+                                "facts": facts, "model": model})
+        lp.data = {**(lp.data or {}), "ai_title": title}
+    if not (lp.data or {}).get("ai_description"):
+        html = prov.describe_product({"title": lp.data["ai_title"], "brand": lp.brand or "", "type": lp.category or "",
+                                      "facts": facts, "name": lp.name, "model": model})
+        lp.data = {**(lp.data or {}), "ai_description": html}
+    s.commit()
+    return {"title": lp.data["ai_title"], "description": lp.data["ai_description"]}
+
+
 def seo_title_for(s: Session, p: Product, lp, prov=None) -> str:
     """A proper Shopify title, written once from the product memory (cached) when nobody gave us one — never the raw
     master-sheet/library name (often an internal code string) as-is."""
@@ -104,6 +150,7 @@ def seo_title_for(s: Session, p: Product, lp, prov=None) -> str:
         return raw
     if (lp.data or {}).get("ai_title"):
         return lp.data["ai_title"]
+    return prepare_copy(s, lp, prov)["title"]
     if prov is None:
         from .providers import get_provider
         prov = get_provider()
@@ -123,7 +170,8 @@ def info_for(s: Session, p: Product, prov=None) -> dict:
     ld = (lp.data or {}) if lp else {}
     titles = ld.get("titles") or {}
     row = _sheet_row(_listing(s), _codes(lp, p)) or {}
-    title = row.get("title") or titles.get("seo optimised title") or titles.get("seo optimized title")
+    edited = ld.get("copy_edited") or {}
+    title = edited.get("title") or row.get("title") or titles.get("seo optimised title") or titles.get("seo optimized title")
     if not title:
         title = seo_title_for(s, p, lp, prov)
     title = str(title).strip()
@@ -142,11 +190,13 @@ def info_for(s: Session, p: Product, prov=None) -> dict:
 def description_for(s: Session, p: Product, prov=None) -> str:
     """Sheet description if given, else an AI description written once from the product memory (cached)."""
     info = info_for(s, p, prov)
+    lp = _lp(s, (p.data or {}).get("lib_key"))
+    if lp is not None and ((lp.data or {}).get("copy_edited") or {}).get("description"):
+        return lp.data["copy_edited"]["description"]
     if info["description_sheet"]:
         return info["description_sheet"]
-    lp = _lp(s, (p.data or {}).get("lib_key"))
-    if lp is not None and (lp.data or {}).get("ai_description"):
-        return lp.data["ai_description"]
+    if lp is not None:
+        return prepare_copy(s, lp, prov)["description"]
     if prov is None:
         from .providers import get_provider
         prov = get_provider()

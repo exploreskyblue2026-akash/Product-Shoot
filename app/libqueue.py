@@ -249,6 +249,16 @@ def _prep_one(s: Session, it: dict, n_it: int, total: int, deadline: float, use_
         prep.update(state="review", why=planner.review_reason(rec))
         it["prep"] = prep
         return it
+    # 4 product copy: title + description from the full research, ready for review before the Shopify push
+    try:
+        from . import shopq
+        if (rec.get("at") or "") != ((lp.data or {}).get("copy_from_plan") or ""):
+            shopq.prepare_copy(s, lp, force=True)
+            lp.data = {**(lp.data or {}), "copy_from_plan": rec.get("at") or ""}
+            s.commit()
+    except Exception as e:
+        s.rollback()
+        prep["copy_note"] = f"Title/description not written yet: {str(e)[:120]}"
     prep.update(state="ready", why="")
     it["prep"] = prep
     return it

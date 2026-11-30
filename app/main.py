@@ -12,7 +12,7 @@ from . import config
 from .auth import RANK, current_user, hash_pw, login, need, new_token
 from .connectors import storage
 from .dataset import LIB_TABLES, seed
-from .db import (Activity, LibraryRow, Product, Repository, SessionLocal, Shot, Source, Usage, User,
+from .db import (Activity, LibProduct, LibraryRow, Product, Repository, SessionLocal, Shot, Source, Usage, User,
                  get_setting, init_db, log, now, set_setting)
 from . import ingest, pipeline, secrets
 
@@ -565,8 +565,20 @@ def lib_put(table: str, key: str, row: dict, u=Depends(need("admin"))):
         else:
             s.add(LibraryRow(table=table, key=key, data=row))
         log(s, u.email, f"Saved {table[:-1]} {key}")
+        restaled = 0
+        if table == "brands":
+            # A brand edit (props, scenes, palette...) must reach the next generation: plans made before it are
+            # cached and were silently reused, so the change never showed up. Re-analyse this brand's products.
+            from .brands import products_of
+            from .planner import mark_stale
+            s.flush()
+            prods = list(s.scalars(select(LibProduct))) if key == "_default" else products_of(s, key)
+            for lp in prods:
+                if (lp.data or {}).get("plan"):
+                    mark_stale(s, lp.key)
+                    restaled += 1
         s.commit()
-    return {"ok": True}
+    return {"ok": True, "replanned": restaled}
 
 
 @app.delete("/api/admin/library/{table}/{key}")
@@ -1529,7 +1541,50 @@ def shopify_preview(pid: int, overwrite: bool = False, u=Depends(need("editor"))
             pl = shopq.plan(s, p, overwrite)
         except Exception as e:
             raise HTTPException(502, f"Shopify: {str(e)[:300]}")
-        return {"code": p.code, "name": p.name, "found": pl["found"], "how": pl["how"], "rows": pl["rows"]}
+        lp = shopq._lp(s, (p.data or {}).get("lib_key"))
+        info = shopq.info_for(s, p)
+        copy = {"title": info["title"], "description": shopq.description_for(s, p),
+                "edited": bool(((lp.data or {}).get("copy_edited") if lp else None))}
+        imgs = [{"no": sh.no, "kind": sh.kind, "url": "/files/" + sh.image_path}
+                for sh in sorted(p.shots, key=lambda x: x.no) if sh.image_path and sh.status == "approved"]
+        return {"code": p.code, "name": p.name, "found": pl["found"], "how": pl["how"], "rows": pl["rows"],
+                "copy": copy, "images": imgs}
+
+
+class CopyIn(BaseModel):
+    title: str
+    description: str
+
+
+@app.put("/api/shopify/copy/{pid}")
+def shopify_copy_put(pid: int, body: CopyIn, u=Depends(need("editor"))):
+    """Your reviewed title/description: used for the Shopify push instead of the AI draft."""
+    from . import shopq
+    with SessionLocal() as s:
+        p = s.get(Product, pid)
+        lp = shopq._lp(s, (p.data or {}).get("lib_key")) if p else None
+        if lp is None:
+            raise HTTPException(404, "No Library product for this item")
+        lp.data = {**(lp.data or {}), "copy_edited": {"title": body.title.strip()[:250], "description": body.description.strip()}}
+        log(s, u.email, f"Edited Shopify copy for {p.code}")
+        s.commit()
+    return {"ok": True}
+
+
+@app.post("/api/shopify/copy/{pid}/rewrite")
+def shopify_copy_rewrite(pid: int, u=Depends(need("editor"))):
+    """Throw away the draft (and any edit) and write it again from the full research."""
+    from . import shopq
+    with SessionLocal() as s:
+        p = s.get(Product, pid)
+        lp = shopq._lp(s, (p.data or {}).get("lib_key")) if p else None
+        if lp is None:
+            raise HTTPException(404, "No Library product for this item")
+        lp.data = {k: v for k, v in (lp.data or {}).items() if k != "copy_edited"}
+        try:
+            return {"ok": True, **shopq.prepare_copy(s, lp, force=True)}
+        except Exception as e:
+            raise HTTPException(502, f"Couldn't write the copy: {str(e)[:200]}")
 
 
 class PushIn(BaseModel):

@@ -103,6 +103,16 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:4px;background:var(
   <section class="panel" id="pv" hidden>
     <div class="panel-h"><h2 id="pv-h">Preview</h2><button class="btn sm" type="button" id="pv-close">Close</button></div>
     <p class="hint" id="pv-how" style="margin-top:0"></p>
+    <div id="pv-imgs" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"></div>
+    <div class="bcard" style="margin-bottom:12px">
+      <h3>Title &amp; description <span class="chip" id="pv-ed"></span></h3>
+      <label>Title<input id="pv-title" maxlength="250"></label>
+      <label>Description (HTML)<textarea id="pv-desc" rows="9"></textarea></label>
+      <div style="display:flex;gap:8px"><button class="btn sm primary" type="button" id="pv-save">Save reviewed copy</button>
+        <button class="btn sm" type="button" id="pv-rewrite">Rewrite from research</button></div>
+      <div class="hint">Saved copy is what the push writes to Shopify. Preview the description below.</div>
+      <div id="pv-html" style="border:1px solid var(--line);border-radius:8px;padding:10px"></div>
+    </div>
     <div class="tw"><table><thead><tr><th>Field</th><th>Now in Shopify</th><th>Tool will write</th><th>Action</th></tr></thead><tbody id="pv-rows"></tbody></table></div>
   </section>
 </main>
@@ -144,10 +154,17 @@ $("#only-ready").onchange=load;
 document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab]");if(t){TAB=t.dataset.tab;load();return}
   const b=e.target.closest("[data-pv]");if(!b)return;b.disabled=true;b.textContent="Checking…";
   try{const r=await api(`/api/shopify/preview/${b.dataset.pv}?overwrite=${$("#ow").checked}`);$("#pv").hidden=false;$("#pv-h").textContent=`Preview · ${r.code}`;
-    $("#pv-how").textContent=(r.found?"Matched in your store by ":"")+r.how;
+    $("#pv-how").textContent=(r.found?"Matched in your store by ":"")+r.how;PV=b.dataset.pv;
+    $("#pv-imgs").innerHTML=(r.images||[]).map(i=>`<img src="${esc(i.url)}" alt="${esc(i.kind)}" style="width:120px;border-radius:8px">`).join("")||'<span class="hint">No approved images yet</span>';
+    $("#pv-title").value=r.copy?.title||"";$("#pv-desc").value=r.copy?.description||"";$("#pv-html").innerHTML=r.copy?.description||"";
+    $("#pv-ed").textContent=r.copy?.edited?"Reviewed":"AI draft";
     $("#pv-rows").innerHTML=r.rows.map(x=>{const a=ACT[x.action]||["mute",x.action];return `<tr><td><b>${esc(x.field)}</b></td><td>${esc(x.current||"—")}</td><td>${esc(x.proposed||"—")}</td><td><span class="chip ${a[0]}">${a[1]}</span></td></tr>`}).join("");
     $("#pv").scrollIntoView({behavior:"smooth"})}catch(x){toast(x.message)}finally{b.disabled=false;b.textContent="Preview"}});
 $("#pv-close").onclick=()=>$("#pv").hidden=true;
+let PV=null;
+$("#pv-desc").oninput=()=>$("#pv-html").innerHTML=$("#pv-desc").value;
+$("#pv-save").onclick=async()=>{try{await api(`/api/shopify/copy/${PV}`,{method:"PUT",body:{title:$("#pv-title").value,description:$("#pv-desc").value}});$("#pv-ed").textContent="Reviewed";toast("Copy saved - it will be used on push")}catch(x){toast(x.message)}};
+$("#pv-rewrite").onclick=async()=>{const b=$("#pv-rewrite");b.disabled=true;b.textContent="Writing…";try{const r=await api(`/api/shopify/copy/${PV}/rewrite`,{method:"POST"});$("#pv-title").value=r.title;$("#pv-desc").value=r.description;$("#pv-html").innerHTML=r.description;$("#pv-ed").textContent="AI draft"}catch(x){toast(x.message)}finally{b.disabled=false;b.textContent="Rewrite from research"}};
 $("#ls-file").onchange=async e=>{const f=e.target.files[0];if(!f)return;const fd=new FormData();fd.append("file",f,f.name);try{const r=await api("/api/shopify/listing",{method:"POST",body:fd});toast(`Listing sheet loaded: ${r.products} products`);TAB="ready_in_sheet";load()}catch(x){toast(x.message)}e.target.value=""};
 $("#ls-clear").onclick=async()=>{await api("/api/shopify/listing",{method:"DELETE"});toast("Listing sheet removed");load()};
 $("#tpl-save").onclick=async()=>{await api("/api/shopify/template",{method:"PUT",body:{template:$("#tpl").value}});toast("Default template saved")};
