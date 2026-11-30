@@ -101,4 +101,18 @@ def read_sheet(link: str) -> list[dict]:
 def test() -> str:
     info = json.loads(get_secret("GOOGLE_SERVICE_ACCOUNT_JSON") or "{}")
     drive().about().get(fields="user").execute()
-    return f"Connected as {info.get('client_email', 'service account')}. Share your folders and sheets with this email."
+    msg = f"Connected as {info.get('client_email', 'service account')}. Share your folders and sheets with this email."
+    # The file-backup mirror (so photos survive a Render redeploy) needs this same credential PLUS a "Saved output"
+    # Google Drive repository in Admin - the credential being set, on its own, says nothing about whether that
+    # second half is there too. This used to be invisible: nothing on this page, or anywhere else, showed whether
+    # file backups were actually happening, so a missing or just-added "Saved output" repository (which only takes
+    # effect for file backups after the next restart/redeploy - see mirror._folder()) looked identical to "working".
+    from . import mirror
+    from ..db import FileMirror, SessionLocal
+    if not mirror.enabled():
+        msg += " File backup (so photos survive a redeploy): OFF - add a 'Saved output' Google Drive repository."
+    else:
+        with SessionLocal() as s:
+            n = s.query(FileMirror).count()
+        msg += f" File backup: ON, folder connected - {n} file(s) mirrored so far, {mirror.pending()} queued now."
+    return msg

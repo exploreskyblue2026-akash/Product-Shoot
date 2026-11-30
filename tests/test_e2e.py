@@ -537,6 +537,37 @@ def test_files_survive_wipe_via_drive_mirror():
 
 
 
+def test_mirror_folder_not_permanently_cached_as_missing():
+    """_folder() used to cache an empty result exactly like a real one: the first call made before anyone had added
+    a 'Saved output' Google Drive repository locked the mirror 'off' in memory for the rest of the process's life -
+    adding the repository afterwards changed the database setting immediately, but the mirror kept answering from
+    its stale cache until the next restart, with nothing anywhere saying a restart was needed. A later call, once
+    the setting exists, must find the real folder - not the stale empty answer from before."""
+    from app.connectors import mirror, google
+    from app.db import SessionLocal, set_setting
+    client()                                                 # creates the tables
+    mirror._folder_cache.clear()
+    with SessionLocal() as s:
+        set_setting(s, "output_drive_folder", "")             # nothing configured yet - as it was for this user
+        s.commit()
+    assert mirror._folder() == ""                             # correctly empty: no "Saved output" repo yet
+    assert mirror._folder_cache.get("id") != ""                # must NOT have cached the empty result as final
+    og = (google.drive, google.ensure_subfolder, google.folder_id)
+    google.folder_id = lambda link: "OUT123"
+    google.drive = lambda: type("D", (), {"files": lambda self: type("F", (), {
+        "get": lambda self, **kw: type("R", (), {"execute": lambda self: {"parents": ["PARENT1"]}})()})()})()
+    google.ensure_subfolder = lambda parent, name: "STUDIODATA1"
+    try:
+        with SessionLocal() as s:
+            set_setting(s, "output_drive_folder", "https://drive.google.com/drive/folders/OUT123")  # user just added it
+            s.commit()
+        assert mirror._folder() == "STUDIODATA1"               # now resolves, same running process, no restart needed
+        assert mirror._folder() == "STUDIODATA1"                # and stays cached once it's a real answer
+    finally:
+        google.drive, google.ensure_subfolder, google.folder_id = og
+        mirror._folder_cache.clear()
+
+
 def test_queue_drag_order():
     c = client()
     c.post("/api/autopilot", json={"pipeline_mode": "v2"})

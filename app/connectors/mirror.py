@@ -24,8 +24,16 @@ def enabled() -> bool:
 
 
 def _folder() -> str:
-    """'Studio data' folder: from STORAGE_DRIVE_FOLDER_ID, or created next to the Final output folder."""
-    if "id" in _folder_cache:
+    """'Studio data' folder: from STORAGE_DRIVE_FOLDER_ID, or created next to the Final output folder.
+
+    Only a FOUND folder id is cached (for the life of the process, to avoid re-hitting Drive on every save/read).
+    A not-yet-configured result is deliberately never cached: this used to cache the empty string as readily as a
+    real id, which meant the very first photo saved (or the mirror-sweep thread's first tick) before anyone had
+    added a "Saved output" Google Drive repository locked the mirror "off" in memory for the rest of that process's
+    life - adding the repository in Admin afterwards changed the database setting immediately, but this function
+    kept returning the stale empty answer from its cache until the next restart/redeploy, with nothing in Admin
+    showing that a restart was still needed."""
+    if _folder_cache.get("id"):
         return _folder_cache["id"]
     fid = env("STORAGE_DRIVE_FOLDER_ID")
     if not fid:
@@ -44,8 +52,9 @@ def _folder() -> str:
             parent = google.drive().files().get(fileId=out, fields="parents", supportsAllDrives=True).execute()
             par = (parent.get("parents") or [out])[0]
             fid = google.ensure_subfolder(par, "Studio data")
-    _folder_cache["id"] = fid or ""
-    return _folder_cache["id"]
+    if fid:
+        _folder_cache["id"] = fid
+    return fid or ""
 
 
 def _name(rel: str) -> str:

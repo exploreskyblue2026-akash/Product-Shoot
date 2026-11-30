@@ -2,7 +2,20 @@
 import os
 from pathlib import Path
 
-APP_VERSION = ("5.10.0 (Studio showed the Library's internal product_id as a product's code instead of the exact "
+APP_VERSION = ("5.10.1 (The file-backup mirror to Google Drive - the thing meant to keep photos from being lost on "
+               "a redeploy - had a caching bug that made it a dead letter for anyone setting it up after their "
+               "first deploy: _folder() cached an EMPTY 'no backup folder configured yet' result exactly like a "
+               "real one, for the life of the running process. So the very first photo saved, or the mirror-sweep "
+               "thread's first tick, before a 'Saved output' Google Drive repository existed in Admin, locked the "
+               "mirror 'off' in memory - adding that repository afterwards updated the database immediately, but "
+               "the mirror kept answering from its stale cache (nothing backed up, nothing restorable) until the "
+               "next restart, with no error and nothing anywhere saying a restart was needed. Now only a FOUND "
+               "folder is cached; a not-yet-configured answer is retried on the next call, so adding the Drive "
+               "repository takes effect immediately, same running process, no restart needed. Also: 'Test Google "
+               "Drive' in Admin now reports the file-backup mirror's actual status (on/off, files mirrored so far, "
+               "queued now) instead of only confirming the credential connects - that status was invisible before, "
+               "which is exactly how the broken cache above went unnoticed.)\n"
+               "5.10.0 (Studio showed the Library's internal product_id as a product's code instead of the exact "
                "code typed/pasted into the Library - so the two queues could display different text for the same "
                "product and there was no way to match a row in one to a row in the other by eye. Studio's code now "
                "always matches what was typed. Also: a shot-plan re-check that blocks generation ('Shot plan needs "
