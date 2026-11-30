@@ -224,6 +224,14 @@ body{margin:0}[hidden]{display:none!important}
     <div class="progress" aria-hidden="true"><i id="p-bar" style="width:0"></i></div>
 
     <div class="gallery" id="gallery" role="group" aria-label="Five generated shots"></div>
+    <div class="actions" id="regen-row" style="margin:10px 0 14px;align-items:center">
+      <b style="margin-right:6px">Regenerate:</b>
+      <button class="btn sm" type="button" data-rg="1">1 · Hero</button>
+      <button class="btn sm" type="button" data-rg="2">2 · Lifestyle</button>
+      <button class="btn sm" type="button" data-rg="3">3 · Use case</button>
+      <button class="btn sm" type="button" data-rg="4">4 · Detail</button>
+      <span class="hint">Uses the "Adjust note" below if you write one.</span>
+    </div>
 
     <div class="decide">
       <section class="panel" aria-labelledby="ap2-h">
@@ -329,6 +337,7 @@ async function act(kind){if(busy||!P)return;busy=true;try{
 
 document.addEventListener("click",async e=>{
   const cp=e.target.closest("[data-copy]");if(cp){const ta=document.querySelector(`[data-pt="${cp.dataset.copy}"]`);try{await navigator.clipboard.writeText(ta.value);toast("Prompt copied")}catch(x){ta.select();toast("Press Ctrl+C to copy")}return}
+  const rg=e.target.closest("[data-rg]");if(rg){if(!P)return;const no=+rg.dataset.rg;try{await api(`/api/products/${P.id}/regenerate`,{method:"POST",body:{shot:no,note:$("#note").value}});toast(`Regenerating shot ${no}`+($("#note").value?" with your note":""));$("#note").value="";await refresh()}catch(x){toast(x.message)}return}
   const pg=e.target.closest("[data-pregen]");if(pg){const no=+pg.dataset.pregen,ta=document.querySelector(`[data-pt="${no}"]`);try{await api(`/api/products/${P.id}/prompt/${no}`,{method:"PUT",body:{prompt:ta.value}});await api(`/api/products/${P.id}/regenerate`,{method:"POST",body:{shot:no,note:""}});inspSig="";toast(`Regenerating shot ${no} with your prompt`);await refresh()}catch(x){toast(x.message)}return}
   const pr=e.target.closest("[data-preset]");if(pr){try{await api(`/api/products/${P.id}/prompt/${pr.dataset.preset}`,{method:"PUT",body:{prompt:""}});inspSig="";toast("Back to the planned prompt");await refresh()}catch(x){toast(x.message)}return}
   const rs=e.target.closest("[data-restore]");if(rs){try{await api(`/api/library/images/${rs.dataset.restore}`,{method:"POST",body:{action:"restore"}});inspSig="";toast("Photo restored: the product will be re-analysed before the next shot");await refresh()}catch(x){toast(x.message)}return}

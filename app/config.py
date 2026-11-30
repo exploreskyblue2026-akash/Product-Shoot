@@ -2,7 +2,13 @@
 import os
 from pathlib import Path
 
-APP_VERSION = ("5.11.0 (Brand props reach the hero: brand shot-card rules are now mandatory in the analysis (they override the "
+APP_VERSION = ("5.11.1 (Autopilot finishes one product at a time: hero -> QC -> shot 2 -> QC ... -> shot 4, never waiting "
+               "for a hero approval; a shot that fails QC gets one second try with the QC's reasons written into the prompt, "
+               "then moves on; the per-product cost floor allows that retry so all 4 always finish. Prompts tell the image "
+               "model to copy the real product detail by detail. The analysis picks 2-3 signature props reused across all 4 "
+               "shots (hero always has props, detail keeps one). Studio: a Regenerate 1/2/3/4 row under the images. Shopify: "
+               "an explicit checkpoint - Add (fill empty fields) or Replace Shopify's info with the AI output.)\n"
+               "5.11.0 (Brand props reach the hero: brand shot-card rules are now mandatory in the analysis (they override the "
                "generic 'at most 2-3 props' limit), the hero uses the brand's hero props or signature props, and saving a brand "
                "re-analyses that brand's products - before, cached plans made earlier were reused so brand edits never showed. "
                "Product copy from full research: the title and description are written during Library research from the "

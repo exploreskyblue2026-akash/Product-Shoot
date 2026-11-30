@@ -94,7 +94,13 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:4px;background:var(
     <p class="hint" style="margin-top:0">Push finds the store product by <b>barcode</b>, then <b>SKU</b>. Fields are <b>filled only when empty</b> in Shopify unless you tick overwrite. Images already on the product are never uploaded twice. Collections must already exist; none are created. <b>Price and inventory are never changed.</b> If nothing matches, a <b>draft</b> is created. Click <b>Preview</b> to see every field before pushing.</p>
     <div class="stats" id="tabs" role="tablist" style="margin-bottom:12px"></div>
     <div class="row" style="margin-bottom:10px"><button class="btn primary" id="push-sel" type="button">Push selected</button><button class="btn" id="push-ready" type="button">Push all in this list</button><button class="btn" id="skip-sel" type="button">Skip selected</button>
-      <label class="hint" style="align-self:center"><input type="checkbox" id="ow"> Overwrite fields that already have a value (never SKU, barcode, price or inventory)</label>
+      <fieldset style="border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:0">
+        <legend><b>Checkpoint · what to do with Shopify's current product info</b></legend>
+        <label style="display:block"><input type="radio" name="owmode" value="add" checked> <b>Add</b> the AI title, description and details only where Shopify's field is empty (keep what's there)</label>
+        <label style="display:block"><input type="radio" name="owmode" value="replace"> <b>Replace</b> Shopify's current title, description, category, type, vendor, tags and template with the AI output</label>
+        <span class="hint">SKU, barcode, price and inventory are never touched. Use Preview to see every change first.</span>
+        <input type="checkbox" id="ow" hidden>
+      </fieldset>
       <label class="hint" style="align-self:center"><input type="checkbox" id="rep" checked> Replace the product's old images with the new shots (old ones are removed only after the new ones are uploaded)</label>
       <label class="hint" style="align-self:center"><input type="checkbox" id="only-ready" checked> Hide pushed / skipped</label></div>
     <div class="tw" id="list"></div>
@@ -161,6 +167,7 @@ document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab]
     $("#pv-rows").innerHTML=r.rows.map(x=>{const a=ACT[x.action]||["mute",x.action];return `<tr><td><b>${esc(x.field)}</b></td><td>${esc(x.current||"—")}</td><td>${esc(x.proposed||"—")}</td><td><span class="chip ${a[0]}">${a[1]}</span></td></tr>`}).join("");
     $("#pv").scrollIntoView({behavior:"smooth"})}catch(x){toast(x.message)}finally{b.disabled=false;b.textContent="Preview"}});
 $("#pv-close").onclick=()=>$("#pv").hidden=true;
+document.querySelectorAll('input[name=owmode]').forEach(r=>r.onchange=()=>{$("#ow").checked=r.value=="replace"&&r.checked||(!document.querySelector('input[name=owmode][value=add]').checked)});
 let PV=null;
 $("#pv-desc").oninput=()=>$("#pv-html").innerHTML=$("#pv-desc").value;
 $("#pv-save").onclick=async()=>{try{await api(`/api/shopify/copy/${PV}`,{method:"PUT",body:{title:$("#pv-title").value,description:$("#pv-desc").value}});$("#pv-ed").textContent="Reviewed";toast("Copy saved - it will be used on push")}catch(x){toast(x.message)}};

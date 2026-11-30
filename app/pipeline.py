@@ -109,6 +109,8 @@ def _effective_cap(s: Session, p: Product) -> float:
     per = {"hero": config.image_cost(config.mode_model(hero_m), size), "other": config.image_cost(config.mode_model(other_m), size)}
     n = len(requested_shots(s, p)) or 1
     floor = (per["hero"] + per["other"] * max(0, n - 1) + config.COST_VISION * n) * 1.25
+    if get_setting(s, "autopilot", False):
+        floor *= 2          # room for the one corrected second try per shot, so all 4 shots always finish
     return max(configured, round(floor, 3))
 
 
@@ -222,6 +224,8 @@ def process(pid: int, only: list[int] | None = None):
                 p.shots.append(shots[no])
         s.commit()
         retries = int(get_setting(s, "retries", 0))
+        if get_setting(s, "autopilot", False):
+            retries = max(retries, 1)     # autopilot: a failed shot gets one corrected second try, then moves on
         qc_mode = get_setting(s, "qc_mode", "light")
         cap = _effective_cap(s, p)
         # Autopilot always makes every requested shot: a hero that fails QC is still shown for review with the rest,
@@ -273,7 +277,8 @@ def process(pid: int, only: list[int] | None = None):
                     continue
             hero_ref = None
             h = shots.get(1)
-            if no != 1 and get_setting(s, "hero_review", True) and h is not None and h.image_path and h.status != "approved":
+            if (no != 1 and get_setting(s, "hero_review", True) and not get_setting(s, "autopilot", False)
+                    and h is not None and h.image_path and h.status != "approved"):
                 sh.status = "wait"
                 s.commit()
                 stop_reason = "Approve the hero first: shots 2-4 copy it, so a wrong hero would spoil all of them"
@@ -358,7 +363,11 @@ def process(pid: int, only: list[int] | None = None):
                 failed = [f"{k}: {result['reasons'].get(k, 'failed')}" for k, v in result["checks"].items()
                           if not v and (qc_mode != "light" or k in CRITICAL)]
                 lib.learn_from_fail(s, key, [f"{sh.kind}: {r}" for r in failed])
-                prompt = base_prompt + "\n\n[CORRECTION — previous attempt failed QC]\nFix: " + "; ".join(failed)
+                prompt = base_prompt + (
+                    "\n\n[SECOND TRY - the previous image failed the quality check. Why it failed:]\n- "
+                    + "\n- ".join(failed)
+                    + "\nFix exactly these problems. Compare against the real product photo again, detail by detail "
+                      "(shape, colours, every printed word, logo, parts, count). Keep everything that was already right.")
                 if escalate and not escalated and escalate != model:      # cheap model failed: one try with the best
                     model, escalated = escalate, True
                     sh.model = model

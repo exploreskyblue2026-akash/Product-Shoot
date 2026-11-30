@@ -40,7 +40,8 @@ SLOT_STATIC = {
                 "visible. Focus on the contact point; the product's label stays readable.",
     "detail": "DETAIL / FEATURE: the key differentiator - a mechanism, a second function, what is inside or included, a "
               "comparison, or a material when the material is the selling point. Not a plain zoom. 100mm macro look, "
-              "f/8 or more, an angle that explains the feature, show the feature AND its result. No decorative props.",
+              "f/8 or more, an angle that explains the feature, show the feature AND its result. At most one of the shoot's "
+              "signature props, softly in the background.",
 }
 
 DEFAULT_LOOK = """One photographer, one session: the same light, colour and finish in every image.
@@ -186,6 +187,9 @@ Do this in order and return ONE JSON object exactly in the schema at the end (th
    each a real, plain, unbranded object with its material, colour, real size compared with the product, exact position
    and why it belongs (e.g. kids' stationery -> drawing book, crayons; office pen -> notebook, desk tray; art material ->
    paper, palette). Props never touch or hide the logo or print and are never other products of any brand.
+   CONSISTENT PROPS: pick 2-3 "signature props" for this product (from the brand's props when given) and reuse them
+   across ALL 4 shots so the set reads as one shoot - the hero always has props; lifestyle and use case add a few more;
+   detail keeps at least one signature prop softly in the background.
    Light: soft studio light, its direction, how shiny / metallic / glossy parts should reflect.
    Keep every field concrete and short (one sentence).
    SELF-CHECK: before answering, check every shot plan against the STUDIO RULES (nothing floating, no studio lights in
@@ -487,7 +491,9 @@ def render(plan: dict, kind: str, static: str, anchored: bool, approved_facts: s
     lines = [
         "REFERENCE IMAGES: The first image is the real product. " + (
             "The second image is our approved hero shot of the same product: the product must look identical to it. "
-            if anchored else "") + "Copy the product from these exactly; do not redesign anything.",
+            if anchored else "") + "Copy the product from these exactly, as if the real product was photographed in "
+            "the new set: keep its exact silhouette, proportions, colours, every printed word, logo, stitching, zips, "
+            "hardware and parts. Do not redesign, simplify or 'improve' anything; only the set, props, light and camera change.",
         "PRODUCT - DO NOT CHANGE: " + "; ".join(p for p in product if p) + ".",
         f"MUST KEEP: {_j(plan.get('must_keep'))}." if plan.get("must_keep") else "",
         approved_facts,
