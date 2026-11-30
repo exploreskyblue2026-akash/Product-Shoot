@@ -18,19 +18,35 @@ _lock = threading.Lock()
 STOP = threading.Event()          # set by the Stop button: finish nothing new, stop between attempts
 
 
-def _flag_library_review(s: Session, lib_key: str, why: str) -> None:
-    """Put this code's Library-queue row (whatever state it was last in - 'sent' included) back into 'review', so
-    the Researched table on the Library page shows the Review/Approve-plan button for it. Without this, a re-check
-    triggered from inside Studio (regenerating a shot, or any run once a plan goes stale) had nowhere to surface:
-    the row stayed stuck on its old badge and the Library had no Approve button to click."""
+def _flag_library_state(s: Session, lib_key: str, state: str, why: str) -> None:
+    """Put this code's Library-queue row (whatever state it was last in - 'sent' included) into `state`, with `why`
+    as the shown reason, so the Researched table on the Library page reflects a block that happened inside Studio
+    instead of leaving the row stuck on its old badge with nothing pointing back to the actual, actionable place."""
     items = list(get_setting(s, "shoot_list", []) or [])
     changed = False
     for it in items:
         if it.get("key") == lib_key:
-            it["prep"] = {**(it.get("prep") or {}), "state": "review", "why": why, "at": now().isoformat()}
+            it["prep"] = {**(it.get("prep") or {}), "state": state, "why": why, "at": now().isoformat()}
             changed = True
     if changed:
         set_setting(s, "shoot_list", items)
+
+
+def _flag_library_review(s: Session, lib_key: str, why: str) -> None:
+    """A re-check triggered from inside Studio (regenerating a shot, or any run once a plan goes stale) decided this
+    product needs a person's approval again. Without this, that had nowhere to surface for a product whose Library
+    row had already moved past 'review' (e.g. to 'sent') - the row stayed stuck on its old badge and the Library had
+    no Approve button to click."""
+    _flag_library_state(s, lib_key, "review", why)
+
+
+def _flag_library_needs_photo(s: Session, lib_key: str, why: str) -> None:
+    """Studio found it can't actually get a usable photo for this product any more (the file is gone and has no
+    Drive backup to restore from), even though the Library's own row may still say 'ready' or 'sent' from when the
+    photo was last there. Bring that row back to 'needs_photo' so Retry - the thing that actually fixes this, by
+    re-fetching from the store/website - is visible and one click away in the Library, not just a dead-end crash in
+    Studio."""
+    _flag_library_state(s, lib_key, "needs_photo", why)
 
 
 def month_spend(s: Session) -> float:
@@ -152,7 +168,25 @@ def process(pid: int, only: list[int] | None = None):
         # 2 · one analysis per product (re-used until its photos change or you ask for a new one)
         rec = (lp.data or {}).get("plan")
         if not rec or rec.get("stale") or rec.get("status") != "ok":
-            rec = planner.make_plan(s, key, prov, charge=lambda used: _charge(s, p, "plan", used, config.COST_PLANNER))
+            try:
+                rec = planner.make_plan(s, key, prov, charge=lambda used: _charge(s, p, "plan", used, config.COST_PLANNER))
+            except ValueError as e:
+                # planner.photos_for() only keeps a photo that actually restores (locally, or from the Drive mirror)
+                # - so this fires for a product whose Library record still lists a photo, but the real file behind
+                # it is gone AND was never mirrored to Drive (almost always: lost to a redeploy before the "Saved
+                # output" Drive repository existed). Before this, that uncaught ValueError crashed all the way out
+                # to tick()'s generic catch-all as a bare, unhelpful "error" - the exact same condition the
+                # `if not kept` check further down (for a product that reaches that point) already handles cleanly
+                # as "needs_photo". Give it the same clean landing here, and the same Library-visible flag used for
+                # a review block above, so "Retry" (which re-fetches from the store/website) is the obvious next
+                # step rather than a dead-end crash.
+                why = "The photo on file is gone (likely lost in a past redeploy, before Drive backup was set up) " \
+                      "and couldn't be restored. Press Retry in the Library to fetch it again."
+                p.stage, p.error = "needs_photo", why
+                p.data = {k: v for k, v in (p.data or {}).items() if k not in ("run_now", "only_shots")}
+                _flag_library_needs_photo(s, key, why)
+                s.commit()
+                return
         if rec.get("status") != "ok":
             p.stage, p.error = "error", "Every photo of this product was discarded by the analysis. Check the Library."
             s.commit()

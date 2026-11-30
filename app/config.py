@@ -2,7 +2,16 @@
 import os
 from pathlib import Path
 
-APP_VERSION = ("5.10.1 (The file-backup mirror to Google Drive - the thing meant to keep photos from being lost on "
+APP_VERSION = ("5.10.2 (A product whose real photo file is gone AND was never mirrored to Drive - exactly the state "
+               "of anything saved before 5.10.1's fix, or before a 'Saved output' Drive repository existed at all - "
+               "used to crash generation outright: planner.make_plan() raises when it finds no restorable photo, "
+               "and pipeline.process() let that exception go uncaught, so it fell all the way out to a bare 'error' "
+               "badge with a confusing message ('No usable photos for this product') instead of the same clean "
+               "'needs_photo' + Retry path every other missing-photo case already gets. Now caught and routed the "
+               "same way, with a message that says what actually happened and that Retry (re-fetching from the "
+               "store/website) is the fix - and, same as a plan-review block, reflected back in the Library's own "
+               "queue row if it has one, not left stuck in Studio.)\n"
+               "5.10.1 (The file-backup mirror to Google Drive - the thing meant to keep photos from being lost on "
                "a redeploy - had a caching bug that made it a dead letter for anyone setting it up after their "
                "first deploy: _folder() cached an EMPTY 'no backup folder configured yet' result exactly like a "
                "real one, for the life of the running process. So the very first photo saved, or the mirror-sweep "

@@ -511,6 +511,31 @@ def test_shoot_sheet_with_original_photos():
     c.post("/api/autopilot", json={"autopilot": False})
 
 
+def test_lost_unmirrored_photo_lands_as_needs_photo_not_a_crash():
+    """planner.photos_for() only keeps a photo that actually restores (locally, or from the Drive mirror) - so a
+    product whose real file is gone AND was never mirrored (the exact state of anything saved before a 'Saved
+    output' Drive repository existed) makes planner.make_plan() raise ValueError('No usable photos for this
+    product'). That used to be uncaught in pipeline.process(), crashing all the way out to tick()'s generic handler
+    as a bare 'error' badge. It must land as the same clean, actionable 'needs_photo' state (with Retry as the next
+    step) as every other missing-photo case."""
+    from app.db import SessionLocal, LibImage
+    from app.connectors import storage
+    from sqlalchemy import select
+    c = client()
+    c.put("/api/admin/settings", json={"default_shots": [1], "max_cost_product": 5, "daily_budget": 100})
+    c.post("/api/sources/upload", files=[("files", ("LOST-1_front.jpg", (SAMPLES / "WAT-HEM-SSGT_front.png").read_bytes(), "image/jpeg"))])
+    pid = next(q["id"] for q in c.get("/api/state").json()["queue"] if q["code"] == "LOST-1")
+    with SessionLocal() as s:
+        img = s.scalar(select(LibImage).where(LibImage.key == "LOST1"))
+        assert img and not img.drive_id                        # never mirrored
+        (storage.STORAGE_DIR / img.path).unlink()               # simulate the redeploy wiping the disk
+    c.post(f"/api/products/{pid}/run")
+    assert pipeline.tick()
+    prod = c.get(f"/api/products/{pid}").json()
+    assert prod["stage"] == "needs_photo", prod                 # not "error"
+    assert "gone" in prod["error"] and "Retry" in prod["error"]
+
+
 def test_files_survive_wipe_via_drive_mirror():
     """Files saved locally are mirrored to Drive and restored when the local disk is wiped (redeploy)."""
     import time
