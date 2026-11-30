@@ -162,6 +162,11 @@ def process(pid: int, only: list[int] | None = None):
         p = s.get(Product, pid)
         p.stage, p.error = "gen", ""
         s.commit()
+        # Visible heartbeat: this is the only point in the whole run where Render's logs say WHICH product the
+        # single autopilot worker is on right now. Without it, a call that hangs (network blip, a provider that
+        # never replies) looks identical from the logs to "nothing is happening" - there was no way to tell which
+        # product, if any, was actually stuck holding the queue behind it.
+        print(f"[pipeline] processing {p.code} (product {p.id})")
         # 1 · every product is a Library product: its photos are filed under its code
         key = lib.adopt_product(s, p)
         lp = s.scalar(select(lib.LibProduct).where(lib.LibProduct.key == key))

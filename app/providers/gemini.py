@@ -120,7 +120,14 @@ class GeminiProvider:
         key = get_secret("GEMINI_API_KEY") or GEMINI_API_KEY
         if not key:
             raise RuntimeError("Gemini API key missing. Add it in Admin → API & models or set GEMINI_API_KEY.")
-        self.client = genai.Client(api_key=key)
+        # Without an explicit timeout, the SDK's underlying HTTP call has none either - a single stalled request
+        # (a dropped connection, a slow upstream, anything short of a clean error) hangs forever. Because every
+        # product is generated one at a time under pipeline._lock, one such hang doesn't just fail one product -
+        # it freezes the entire autopilot worker for every product behind it, with nothing in the logs to say why
+        # ("main agent stuck, nothing completes"). 120s is generous for real image/vision calls but still finite,
+        # so a genuinely stuck call now fails loudly (and gets retried/switched by _call() above) instead of
+        # wedging the whole queue.
+        self.client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=120_000))
         self.last_model = None
         self.last_cost = None          # real $ cost from OpenRouter's own usage figure, when it gave one
 

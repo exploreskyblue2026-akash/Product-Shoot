@@ -89,8 +89,12 @@ def generate(model: str, prompt: str, images: list[bytes], size: str = "1K") -> 
             body["quality"] = quirk["quality"].get(size, "medium")
         if images:
             body["input_references"] = [{"type": "image_url", "image_url": {"url": _url(b)}} for b in images]
-        r = httpx.post(IMAGES_URL, json=body, timeout=300, headers={"Authorization": f"Bearer {_key()}",
-                                                                     "HTTP-Referer": "https://skyblue.in", "X-Title": "Skyblue Product Studio"})
+        # 90s, not the old 300s: every product generates one at a time under pipeline._lock, so a single slow/stuck
+        # OpenRouter call doesn't just delay this shot - it freezes every other product waiting behind it. 90s is
+        # still well past how long a real image generation takes; this only shortens how long a genuinely stuck
+        # call can hold the whole queue hostage before pipeline.py's fallback (e.g. to gemini-3-pro-image) kicks in.
+        r = httpx.post(IMAGES_URL, json=body, timeout=90, headers={"Authorization": f"Bearer {_key()}",
+                                                                    "HTTP-Referer": "https://skyblue.in", "X-Title": "Skyblue Product Studio"})
         if r.status_code >= 400:
             # Only fall through to the paid variant for the specific "no endpoint" routing failure, and only
             # when there's a next model to try — any other error (bad request, auth, real content policy
@@ -134,8 +138,8 @@ def complete(model: str, prompt: str, images: list[bytes] | None = None, json_mo
             "max_tokens": max_tokens if max_tokens is not None else (32000 if json_mode else 4000)}
     if json_mode:
         body["response_format"] = {"type": "json_object"}
-    r = httpx.post(URL, json=body, timeout=300, headers={"Authorization": f"Bearer {_key()}",
-                                                          "HTTP-Referer": "https://skyblue.in", "X-Title": "Skyblue Product Studio"})
+    r = httpx.post(URL, json=body, timeout=90, headers={"Authorization": f"Bearer {_key()}",
+                                                         "HTTP-Referer": "https://skyblue.in", "X-Title": "Skyblue Product Studio"})
     if r.status_code >= 400:
         raise RuntimeError(f"OpenRouter {model} failed ({r.status_code}): {r.text[:300]}")
     j = r.json()
