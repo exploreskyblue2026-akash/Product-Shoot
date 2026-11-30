@@ -344,7 +344,13 @@ document.querySelectorAll(".mode [data-mode]").forEach(b=>b.addEventListener("cl
 $("#v2-load").addEventListener("click",async()=>{try{const r=await api("/api/v2/load-shoot",{method:"POST"});toast(`${r.total} codes: ${r.total-r.waiting-r.missing} ready to generate, ${r.waiting} waiting for photo/cut-out, ${r.missing} not in master`);await refresh()}catch(e){toast(e.message)}});
 $("#v2-codes-add").addEventListener("click",async()=>{const v=$("#v2-codes").value.trim();if(!v)return toast("Type at least one product code");
   try{const r=await api("/api/v2/queue-codes",{method:"POST",body:{text:v}});$("#v2-codes").value="";
-    toast(`${r.total} queued${r.not_found.length?`, not found: ${r.not_found.join(", ")}`:""}`);await refresh()}catch(e){toast(e.message)}});
+    // A code with no researched photo yet is never added here half-built any more - it's sent to the Library's own
+    // queue instead, so it gets photos + analysis from the one research agent first, same as every other code.
+    const bits=[];
+    if(r.total)bits.push(`${r.total} added to this queue`);
+    if(r.sent_to_library&&r.sent_to_library.length)bits.push(`${r.sent_to_library.length} sent to the Library for research first (${r.sent_to_library.join(", ")}) - they'll appear here once ready`);
+    if(r.not_found&&r.not_found.length)bits.push(`not found: ${r.not_found.join(", ")}`);
+    toast(bits.join(". ")||"Nothing to queue");await refresh()}catch(e){toast(e.message)}});
 $("#q-clear-stuck").addEventListener("click",async()=>{try{const r=await api("/api/v2/clear-stuck",{method:"POST"});toast(`${r.removed} stuck row(s) removed`);await refresh()}catch(e){toast(e.message)}});
 // drag & drop priority in the queue
 (()=>{const box=$("#queue");let drag=null;

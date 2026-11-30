@@ -360,6 +360,31 @@ def test_v2_queue_codes_and_clear_stuck():
     assert "BCO64/GY" in after_codes                              # the healthy, ready row is left alone
 
 
+def test_v2_queue_codes_routes_unresearched_code_to_library_not_studio():
+    """Typing a code into Studio's own 'queue just these codes' box used to push it straight into Studio even when
+    the Library had never researched it - landing as a bare, photo-less 'No photo' row with nothing behind it. There
+    is meant to be ONE research agent (the Library) that does every product's photos and analysis; Studio should
+    only ever receive what that agent finished. A code that resolves but isn't ready yet must be sent to the
+    Library's own queue instead - to be picked up by the normal research flow - and must NOT appear in Studio until
+    it actually is ready."""
+    import io, openpyxl
+    c = client()
+    LIB = Path(__file__).parent / "library"
+    wb = openpyxl.Workbook(); ws = wb.active
+    ws.append(["SHOOT"]); ws.append(["BBG64/GY"])             # a real master-sheet code untouched by other tests
+    b = io.BytesIO(); wb.save(b)
+    c.post("/api/library/upload", files=[("files", ("master.xlsx", (LIB / "master.xlsx").read_bytes(), "x/y")),
+                                         ("files", ("bbgshoot.xlsx", b.getvalue(), "x/y"))])
+    wait_job(c)
+    # no photo has ever been fetched for this code - queue_codes must not push it to Studio
+    r = c.post("/api/v2/queue-codes", json={"text": "BBG64/GY"}).json()
+    assert r["total"] == 0 and r["sent_to_library"] == ["BBG64/GY"], r
+    st = c.get("/api/state").json()
+    assert "BBG64/GY" not in {q["code"] for q in st["queue"]}        # not in Studio
+    lq = {x["code"]: x for x in c.get("/api/library").json()["lqueue"]}
+    assert lq["BBG64/GY"]["prep"]["state"] == "waiting"              # picked up by the Library's own queue instead
+
+
 def test_v2_load_items_shows_the_typed_code_not_the_internal_product_id():
     """Studio must show the exact code typed/pasted in the Library, so a person can match a row in one queue to the
     other by eye. A product imported from a store export keeps a separate, internal `product_id` (a derived SKU

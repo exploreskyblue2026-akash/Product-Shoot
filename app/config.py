@@ -2,7 +2,15 @@
 import os
 from pathlib import Path
 
-APP_VERSION = ("5.10.3 (Found the real reason broken/unresearched products kept landing straight in the Studio "
+APP_VERSION = ("5.10.4 (A third door into Studio, closed: Studio's own 'Or queue just these codes' box pushed a "
+               "typed code straight into Studio the instant it merely existed in the master sheet - no photos "
+               "fetched, no analysis, zero research - landing as a bare 'No photo' row. There is meant to be ONE "
+               "research agent (the Library) doing every product's photos, analysis, title and description, with "
+               "Studio only ever generating from what it finished - this box skipped that agent entirely. A typed "
+               "code that isn't actually ready now goes to the Library's own queue instead, to be picked up by the "
+               "normal research flow, and reaches Studio only once it's genuinely ready - same as every other "
+               "code. A code that's already ready still goes straight to Studio, unchanged.)\n"
+               "5.10.3 (Found the real reason broken/unresearched products kept landing straight in the Studio "
                "queue as 'No photo' or 'Shot plan needs approval', despite push-to-Studio being manual (5.10.0): a "
                "second, completely separate auto-push - v2.auto_sync_queue() - was running on every worker tick, "
                "all along, with no setting anywhere in Admin to see or turn it off. It pushes a shoot-sheet code "

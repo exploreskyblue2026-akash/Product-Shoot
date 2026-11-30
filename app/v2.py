@@ -5,7 +5,7 @@ import re
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .db import LibImage, LibProduct, Product, SceneAsset, get_setting, log
+from .db import LibImage, LibProduct, Product, SceneAsset, get_setting, set_setting, log
 from .dataset import brand_from_text, library
 
 CATEGORY_WORDS = [
@@ -149,34 +149,61 @@ def load_items(s: Session, items: list[dict]) -> dict:
     return {"added": added, "updated": updated, "waiting": waiting, "missing": missing, "total": len(items)}
 
 
+def _library_ready(s: Session, key: str) -> bool:
+    """Same readiness test load_items()/auto_sync_queue() use: does this code already have a usable, un-flagged
+    primary photo in the Library? (Re-derives the primary fresh - see the comment in load_items().)"""
+    from .library import pick_primary
+    pick_primary(s, key)
+    img = s.scalar(select(LibImage).where(LibImage.key == key, LibImage.primary == True))  # noqa: E712
+    q = (img.meta or {}) if img else {}
+    return bool(img and img.cut_status != "skip" and (not q.get("flags") or q.get("override")))
+
+
 # ------------------------------------------------------------------ queue exact codes you type in
 def queue_codes(s: Session, codes: list[str]) -> dict:
-    """Queue ONLY the codes typed in, instead of the whole shoot sheet. A typed code already on the shoot
-    sheet keeps its shots/note from there; a code not on the sheet is still queued (all 4 shots, no note) as
-    long as it resolves to a product in the Library. Newly typed codes jump to the top of the queue."""
+    """Queue the codes typed in. One path, same as everything else: a code already researched and ready in the
+    Library goes straight to Studio, exactly as before. A code that exists but ISN'T ready yet - no usable photo,
+    because the Library's own research hasn't run for it - is NOT pushed into Studio half-built (that used to land
+    it there as a bare, unresearched 'No photo' row with nothing behind it, the exact thing this is meant to
+    prevent: there is one Main Agent - the Library - that does every product's research, photos and analysis, and
+    Studio only ever generates from what it finished). Instead that code is added to the Library's own queue, to be
+    picked up by the same research agent as everything else, and reaches Studio only once it's actually ready - via
+    the Library's manual push, same as any other code."""
     from .library import _index, resolve
     codes = [c.strip() for c in (codes or []) if c and c.strip()]
     if not codes:
         raise ValueError("Type at least one product code.")
-    sheet_by_key = {}
-    for it in (get_setting(s, "shoot_list", []) or []):
-        if it.get("key"):
-            sheet_by_key[it["key"]] = it
+    shoot_list = list(get_setting(s, "shoot_list", []) or [])
+    sheet_by_key = {it["key"]: it for it in shoot_list if it.get("key")}
     idx = _index(s)
-    items, not_found = [], []
+    ready_items, to_research, not_found = [], [], []
     for n, code in enumerate(codes):
         lp, how = resolve(code, idx)
         if not lp:
             not_found.append(code)
             continue
         sh = sheet_by_key.get(lp.key, {})
-        items.append({"key": lp.key, "code": sh.get("code", code), "shots": sh.get("shots", []),
-                      "note": sh.get("note", ""), "priority": n - len(codes)})   # negative: floats to the top
-    if not items:
+        if _library_ready(s, lp.key):
+            ready_items.append({"key": lp.key, "code": sh.get("code", code), "shots": sh.get("shots", []),
+                                "note": sh.get("note", ""), "priority": n - len(codes)})   # negative: floats to the top
+        elif lp.key not in sheet_by_key:          # not already in the Library's own queue either - add it there
+            to_research.append(code)
+            shoot_list.append({"code": code, "key": lp.key, "match": how or "", "shots": [], "priority": 1000 + n,
+                               "note": "", "prep": {"state": "waiting"}})
+            sheet_by_key[lp.key] = shoot_list[-1]
+        else:                                     # already queued in the Library, just not ready yet
+            to_research.append(code)
+            existing = sheet_by_key[lp.key]
+            if not existing.get("prep"):           # make sure it's actually waiting to be picked up, not stuck
+                existing["prep"] = {"state": "waiting"}
+    if to_research:
+        set_setting(s, "shoot_list", shoot_list)
+    if not ready_items and not to_research:
         raise ValueError(f"None of those codes were found in the master sheet or Library: {', '.join(not_found)}")
-    r = load_items(s, items)
-    r["not_found"] = not_found
-    log(s, "v2", f"Queued {len(items)} typed code(s): {r['added']} new, {r['updated']} updated"
+    r = load_items(s, ready_items) if ready_items else {"added": 0, "updated": 0, "waiting": 0, "missing": 0, "total": 0}
+    r["not_found"], r["sent_to_library"] = not_found, to_research
+    log(s, "v2", f"Queued {len(codes)} typed code(s): {r['added']} new to Studio, {r['updated']} updated"
+                 + (f", {len(to_research)} sent to the Library for research first" if to_research else "")
                  + (f"; not found: {', '.join(not_found)}" if not_found else ""))
     s.commit()
     return r
