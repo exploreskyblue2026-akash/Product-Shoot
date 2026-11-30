@@ -10,12 +10,27 @@ from sqlalchemy.orm import Session
 from . import config
 from .connectors import storage
 from .dataset import live_rules
-from .db import SessionLocal, Product, Shot, Source, Usage, get_setting, log, now
+from .db import SessionLocal, Product, Shot, Source, Usage, get_setting, set_setting, log, now
 from .providers import get_provider
 
 SHOT_NAMES = {1: "hero", 2: "lifestyle", 3: "use_case", 4: "detail"}      # listing order: hero, lifestyle, use case, detail/feature
 _lock = threading.Lock()
 STOP = threading.Event()          # set by the Stop button: finish nothing new, stop between attempts
+
+
+def _flag_library_review(s: Session, lib_key: str, why: str) -> None:
+    """Put this code's Library-queue row (whatever state it was last in - 'sent' included) back into 'review', so
+    the Researched table on the Library page shows the Review/Approve-plan button for it. Without this, a re-check
+    triggered from inside Studio (regenerating a shot, or any run once a plan goes stale) had nowhere to surface:
+    the row stayed stuck on its old badge and the Library had no Approve button to click."""
+    items = list(get_setting(s, "shoot_list", []) or [])
+    changed = False
+    for it in items:
+        if it.get("key") == lib_key:
+            it["prep"] = {**(it.get("prep") or {}), "state": "review", "why": why, "at": now().isoformat()}
+            changed = True
+    if changed:
+        set_setting(s, "shoot_list", items)
 
 
 def month_spend(s: Session) -> float:
@@ -144,9 +159,15 @@ def process(pid: int, only: list[int] | None = None):
             return
         # 3 · the checklist gate: all A checks and enough B checks, otherwise a person reviews the plan first
         if planner.needs_review(s, rec):
+            why = planner.review_reason(rec)
             p.stage = "plan"
-            p.error = "Shot plan needs your approval in the Library: " + planner.review_reason(rec)
+            p.error = "Shot plan needs your approval in the Library: " + why
             p.data = {k: v for k, v in (p.data or {}).items() if k not in ("run_now", "only_shots")}
+            _flag_library_review(s, key, why)  # surface it in the Library's own Researched table (see below):
+            # this re-check can fire on ANY generation or regeneration, including one long after the product was
+            # first pushed and already generated once - at that point its Library-queue row usually says "sent",
+            # which never shows a Review/Approve button, so without this the product was stuck in Studio with no
+            # way for a person to actually give the approval the error message asks for.
             s.commit()
             return
         s.refresh(lp)

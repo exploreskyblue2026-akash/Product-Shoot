@@ -2,7 +2,19 @@
 import os
 from pathlib import Path
 
-APP_VERSION = ("5.9.1 (Self-healing for the one case that's a pure trade-off, not a judgement call: a product whose "
+APP_VERSION = ("5.10.0 (Studio showed the Library's internal product_id as a product's code instead of the exact "
+               "code typed/pasted into the Library - so the two queues could display different text for the same "
+               "product and there was no way to match a row in one to a row in the other by eye. Studio's code now "
+               "always matches what was typed. Also: a shot-plan re-check that blocks generation ('Shot plan needs "
+               "your approval in the Library') can fire on ANY run, including a regeneration of a product already "
+               "generated once - but that code's Library-queue row, if it had already moved past 'review' (e.g. to "
+               "'sent'), never changed and so never showed the Approve-plan button the error message points to, "
+               "leaving the product stuck in Studio with no way to actually give that approval. The block now puts "
+               "the row straight back into 'review' in the Library's own Researched table, whatever state it was "
+               "last in. Push to Studio is confirmed manual by default (it already defaulted off); the button now "
+               "shows which codes are ready and which are not - and why - before anything is sent, instead of only "
+               "reporting a count afterwards.)\n"
+               "5.9.1 (Self-healing for the one case that's a pure trade-off, not a judgement call: a product whose "
                "only photo(s) are below the minimum size. The Library now catches this itself, during research, "
                "instead of only finding out after a failed push to Studio: it forces one fresh re-check of the "
                "store and the brand website (in case a bigger version has since appeared), and if nothing bigger "

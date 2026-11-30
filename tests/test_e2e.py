@@ -360,6 +360,26 @@ def test_v2_queue_codes_and_clear_stuck():
     assert "BCO64/GY" in after_codes                              # the healthy, ready row is left alone
 
 
+def test_v2_load_items_shows_the_typed_code_not_the_internal_product_id():
+    """Studio must show the exact code typed/pasted in the Library, so a person can match a row in one queue to the
+    other by eye. A product imported from a store export keeps a separate, internal `product_id` (a derived SKU
+    segment) alongside the real `item_code` - pushing that product to Studio used to put `product_id` in the
+    Studio row's code instead of the code that was actually typed, so the two queues could show different text for
+    the same product."""
+    from app import v2
+    from app.db import SessionLocal, LibProduct, Product
+    from sqlalchemy import select
+    c = client()  # app/db tables are created as a side effect of importing+using the app
+    with SessionLocal() as s:
+        lp = LibProduct(key="MISMATCH1", product_id="SKU-SEGMENT-9", item_code="76618", name="Test Pen", brand="Troika",
+                        category="pen_everyday", data={})
+        s.add(lp)
+        s.commit()
+        v2.load_items(s, [{"key": "MISMATCH1", "code": "76618", "shots": [], "note": "", "priority": 1}])
+        p = next((p for p in s.scalars(select(Product)) if (p.data or {}).get("lib_key") == "MISMATCH1"), None)
+        assert p is not None and p.code == "76618", p.code if p else None   # not "SKU-SEGMENT-9"
+
+
 def test_v2_auto_queue_picks_up_newly_ready_codes_without_a_click():
     """The Studio queue should fill itself in as codes become ready - no 'Load shoot sheet' click, no waiting on
     any timer - and it must never touch a product that's already in the queue (so a manual pause/reorder sticks)."""
@@ -964,6 +984,10 @@ def test_planner_verifies_photos_plans_shots_and_gates_review():
     c.post(f"/api/products/{pid}/run"); pipeline.tick()
     j = c.get(f"/api/products/{pid}").json()
     assert j["stage"] == "plan" and "approval" in j["error"]
+    # the block must be reachable from the Library, not just visible in Studio - this code's Library-queue row
+    # (last left as "ready"/"sent" by load-shoot) is put back into "review" so the Approve-plan button appears there
+    lq = {x["code"]: x for x in c.get("/api/library").json()["lqueue"]}
+    assert lq["KR18/05/BR"]["prep"]["state"] == "review", lq["KR18/05/BR"]["prep"]
     assert c.put(f"/api/library/products/{row['key']}/plan", json={"approved": True}).json()["released"] == 1
     assert c.get(f"/api/products/{pid}").json()["stage"] == "queue"
     assert c.put(f"/api/library/products/{row['key']}/plan", json={"json_text": "{bad"}).status_code == 400

@@ -218,7 +218,20 @@ $("#codes-run").onclick=async()=>{
     poll();
   }catch(x){toast(x.message)}
 };
-$("#lq-sendnow").onclick=async()=>{try{const r=await api("/api/library/send",{method:"POST",body:{}});toast(`${r.sent} product(s) sent to the Studio queue`);await load()}catch(x){toast(x.message)}};
+$("#lq-sendnow").onclick=async()=>{
+  // Manual push only - show exactly what's ready and what's missing before anything is sent, so a push is never
+  // a surprise and a code that can't go yet is named, with its reason, right here instead of only discovered later.
+  const q=(D.lqueue||[]).filter(x=>(x.prep||{}).state!=="rejected"&&(x.prep||{}).state!=="waiting"&&x.prep);
+  const ready=q.filter(x=>(x.prep||{}).state==="ready");
+  const notReady=q.filter(x=>!["ready","sent","sent_flagged"].includes((x.prep||{}).state));
+  if(!ready.length)return toast(notReady.length?`Nothing ready to push yet - ${notReady.length} code(s) still need attention (see the table below).`:"Nothing researched yet.");
+  if(notReady.length){
+    const list=notReady.slice(0,10).map(x=>`• ${x.code}: ${(x.prep||{}).why||(LQ[(x.prep||{}).state]||["",(x.prep||{}).state])[1]}`).join("\n");
+    const more=notReady.length>10?`\n…and ${notReady.length-10} more`:"";
+    if(!confirm(`${ready.length} code(s) are ready and will be pushed to Studio.\n\n${notReady.length} code(s) are NOT ready and will be skipped:\n${list}${more}\n\nPush the ${ready.length} ready code(s) now?`))return;
+  }
+  try{const r=await api("/api/library/send",{method:"POST",body:{}});toast(`${r.sent} product(s) sent to the Studio queue`+(r.stuck?`, ${r.stuck} stuck in Studio - check there`:""));await load()}catch(x){toast(x.message)}
+};
 $("#lq-wipe").onclick=async()=>{
   if(!confirm("Clear the whole Library queue? Every waiting, researched, ready and rejected code in this list will be removed. The photos and research already filed under each code stay in the Library and are not deleted."))return;
   try{const r=await api("/api/library/queue/wipe",{method:"POST"});toast(`Queue cleared (${r.removed} code(s) removed)`);await load()}catch(x){toast(x.message)}

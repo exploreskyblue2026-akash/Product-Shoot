@@ -106,12 +106,17 @@ def load_items(s: Session, items: list[dict]) -> dict:
         img = s.scalar(select(LibImage).where(LibImage.key == key, LibImage.primary == True)) if key else None  # noqa: E712
         q = (img.meta or {}) if img else {}
         ready = bool(img and img.cut_status != "skip" and (not q.get("flags") or q.get("override")))
+        # The code shown in Studio must be the exact code typed/pasted into the Library input, not the Library's
+        # own internal product_id (a derived SKU segment that can differ from it) - otherwise a code you can see
+        # and search for in the Library queue has no matching row in the Studio queue, by eye or by search.
+        code = (it.get("code") or (lp.item_code if lp else "") or (lp.product_id if lp else ""))[:80]
         p = existing.get(key) if key else None
         if p is None:
-            p = Product(code=(lp.product_id if lp else it["code"])[:80])
+            p = Product(code=code)
             s.add(p)
             added += 1
         else:
+            p.code = code
             updated += 1
         text = " ".join(filter(None, [lp.name if lp else "", lp.category if lp else ""]))
         p.name = (lp.name if lp else it["code"])[:300]
