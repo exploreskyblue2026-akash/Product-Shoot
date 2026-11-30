@@ -499,6 +499,21 @@ def _heal_needs_photo(s: Session) -> None:
     """A Studio row stuck as "No photo" whose Library code now has a usable photo (quality flags are advisory - see
     v2._photo_usable) is put straight back in the queue, so photos the Inspector already shows are actually used."""
     from . import v2
+    from .db import set_setting
+    # one-time switch to the no-friction default for installs that saved the old "flagged" value, and release
+    # anything already parked waiting for plan approval
+    if not get_setting(s, "plan_review_v2", False):
+        set_setting(s, "plan_review", "never")
+        set_setting(s, "plan_review_v2", True)
+        for p in s.scalars(select(Product).where(Product.stage == "plan")):
+            p.stage, p.error = "queue", ""
+        items = list(get_setting(s, "shoot_list", []) or [])
+        for it in items:
+            if (it.get("prep") or {}).get("state") == "review":
+                it["prep"] = {**it["prep"], "state": "waiting"}
+        set_setting(s, "shoot_list", items)
+        log(s, "system", "Plan approval switched to 'Never': products waiting for approval released")
+        s.commit()
     stuck = list(s.scalars(select(Product).where(Product.stage == "needs_photo")))
     items = [{"key": (p.data or {}).get("lib_key"), "code": p.code, "priority": (p.data or {}).get("priority", 10_000)}
              for p in stuck if (p.data or {}).get("lib_key") and v2._library_ready(s, p.data["lib_key"])]

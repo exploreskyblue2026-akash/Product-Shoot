@@ -384,11 +384,13 @@ def gate(plan: dict) -> dict:
 def needs_review(s: Session, rec: dict | None) -> bool:
     if not rec or rec.get("approved"):
         return False
+    # No friction by default: the analysis's own doubts (checkpoint failures, review_needed) are shown as notes but
+    # never stop generation. Only an explicit Admin choice ("always" / "flagged") holds a product for approval.
     pj = rec.get("json") or {}
-    if not gate(pj)["ok"]:
+    mode = get_setting(s, "plan_review", "never")
+    if mode == "always":
         return True
-    mode = get_setting(s, "plan_review", "flagged")
-    return mode == "always" or (mode == "flagged" and bool(pj.get("review_needed")))
+    return mode == "flagged" and (not gate(pj)["ok"] or bool(pj.get("review_needed")))
 
 
 def review_reason(rec: dict | None) -> str:

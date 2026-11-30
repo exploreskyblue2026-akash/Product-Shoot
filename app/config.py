@@ -2,7 +2,11 @@
 import os
 from pathlib import Path
 
-APP_VERSION = ("5.10.8 (Autopilot now always makes all requested shots: the 'stop if the hero fails QC' gate only applies "
+APP_VERSION = ("5.10.9 (No plan-approval friction: 'Shot plan needs approval in the Library' no longer blocks generation by "
+               "default. Plan approval now defaults to Never (Admin can still choose Flagged/Always); the analysis's doubts "
+               "are kept as notes. Existing installs are switched once, and products already parked for approval are "
+               "released back into the queue automatically.)\n"
+               "5.10.8 (Autopilot now always makes all requested shots: the 'stop if the hero fails QC' gate only applies "
                "to manual runs, so autopilot no longer halts after shot 1 waiting for a click. Failed-QC shots still land in "
                "review with the rest.)\n"
                "5.10.7 (The real 'No photo' cause: researched products HAD photos (the Inspector showed them) but every "

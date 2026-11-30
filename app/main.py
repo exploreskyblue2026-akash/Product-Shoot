@@ -638,7 +638,7 @@ def get_settings(u=Depends(need("admin"))):
         out["static_rules"] = static_rules(s)
         from .planner import house_look
         out["house_look"] = house_look(s)
-        out["plan_review"] = get_setting(s, "plan_review", "flagged")
+        out["plan_review"] = get_setting(s, "plan_review", "never")
         for k, d in (("use_openrouter", False), ("use_shopify", True), ("use_drive", True), ("use_websites", True)):
             out[k] = get_setting(s, k, d)
         return out
