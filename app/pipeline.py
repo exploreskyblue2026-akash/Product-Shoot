@@ -493,10 +493,24 @@ def rescan_watched(s: Session):
             scan(s, src)
 
 
+def _heal_needs_photo(s: Session) -> None:
+    """A Studio row stuck as "No photo" whose Library code now has a usable photo (quality flags are advisory - see
+    v2._photo_usable) is put straight back in the queue, so photos the Inspector already shows are actually used."""
+    from . import v2
+    stuck = list(s.scalars(select(Product).where(Product.stage == "needs_photo")))
+    items = [{"key": (p.data or {}).get("lib_key"), "code": p.code, "priority": (p.data or {}).get("priority", 10_000)}
+             for p in stuck if (p.data or {}).get("lib_key") and v2._library_ready(s, p.data["lib_key"])]
+    if items:
+        v2.load_items(s, items)
+        log(s, "v2", f"Re-queued {len(items)} product(s) whose Library photos are usable: " + ", ".join(i["code"] for i in items))
+        s.commit()
+
+
 def next_job(s: Session) -> int | None:
     if STOP.is_set():
         return None
     """Manual 'run now' jobs first; otherwise the oldest queued product while autopilot is on."""
+    _heal_needs_photo(s)
     for p in s.scalars(select(Product).where(Product.stage.in_(["queue", "gen"])).order_by(Product.id)):
         if (p.data or {}).get("run_now"):
             if day_spend(s) >= float(get_setting(s, "daily_budget", 3.0)):

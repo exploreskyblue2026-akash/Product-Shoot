@@ -216,9 +216,11 @@ def _prep_one(s: Session, it: dict, n_it: int, total: int, deadline: float, use_
             pick_primary(s, it["key"])
             primary = s.scalar(select(LibImage).where(LibImage.key == it["key"], LibImage.primary == True))  # noqa: E712
             flags = list((primary.meta or {}).get("flags") or []) if primary else []
-        if flags and all(f.startswith("too small") for f in flags):
+        if flags:
+            # Any quality flag (too small, blurry) is a trade-off, not a blocker: use the best photo we have rather
+            # than stranding a researched product as "No photo" in Studio.
             primary.meta = {**(primary.meta or {}), "override": True}
-            prep["photo_note"] = f"Only {primary.w}×{primary.h} available even after re-checking the brand site/store - used anyway."
+            prep["photo_note"] = f"Best available photo used ({primary.w}×{primary.h}; " + ", ".join(flags) + ")."
             s.commit()
         # A remaining judgement-call flag (blurry, or anything else) is deliberately NOT auto-resolved and NOT
         # blocked here either: it proceeds to "ready"/"sent" as normal, and Studio's own readiness check (v2.py)

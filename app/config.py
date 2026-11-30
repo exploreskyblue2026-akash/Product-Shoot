@@ -2,7 +2,12 @@
 import os
 from pathlib import Path
 
-APP_VERSION = ("5.10.6 (Found and closed the FOURTH door into Studio that bypassed the one research agent: "
+APP_VERSION = ("5.10.7 (The real 'No photo' cause: researched products HAD photos (the Inspector showed them) but every "
+               "one was flagged 'too small (need 1500px+)' or 'blurry', and Studio's readiness check treated any flag as "
+               "'no usable photo'. Quality flags are now advisory everywhere: a non-discarded, non-skipped photo is usable, "
+               "the Library auto-accepts its best photo during research, its status shows 'ready' with a warning note, and "
+               "rows already stuck as 'No photo' are re-queued automatically on the next worker tick. 48/48 tests pass.)\n"
+               "5.10.6 (Found and closed the FOURTH door into Studio that bypassed the one research agent: "
                "'Load shoot sheet into queue' called load_items() with EVERY code in the shoot sheet unconditionally "
                "- so pressing it on a freshly-imported sheet, before the Library had fetched a single photo, filled "
                "Studio with a wall of bare 'No photo' rows for products nobody had researched yet. This was exactly "

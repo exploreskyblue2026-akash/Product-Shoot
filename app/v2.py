@@ -71,7 +71,7 @@ def auto_sync_queue(s: Session) -> int:
         # photo in Studio" - trusting a possibly-stale flag here instead of recomputing it.
         img = s.scalar(select(LibImage).where(LibImage.key == key, LibImage.primary == True))  # noqa: E712
         q = (img.meta or {}) if img else {}
-        ready = bool(img and img.cut_status != "skip" and (not q.get("flags") or q.get("override")))
+        ready = _photo_usable(img)
         if not ready:
             continue                                     # not yet - picked up automatically once it has a photo
         n += 1
@@ -82,6 +82,13 @@ def auto_sync_queue(s: Session) -> int:
         log(s, "v2", f"Auto-queued {added} newly-ready code(s) from the shoot sheet")
         s.commit()
     return added
+
+
+def _photo_usable(img) -> bool:
+    """A photo the Library found is usable for generation unless it was skipped or discarded. Quality flags (too
+    small, blurry) are ADVISORY only: the image models work fine from a 1200px or slightly soft reference, and
+    blocking on them is what left researched products stuck in Studio as "No photo" with real photos on file."""
+    return bool(img and img.cut_status != "skip" and not (img.meta or {}).get("discarded"))
 
 
 def load_shoot_sheet(s: Session) -> dict:
@@ -133,7 +140,7 @@ def load_items(s: Session, items: list[dict]) -> dict:
             # pushes it to Studio as "no photo" even though the Library clearly shows photos for it.
         img = s.scalar(select(LibImage).where(LibImage.key == key, LibImage.primary == True)) if key else None  # noqa: E712
         q = (img.meta or {}) if img else {}
-        ready = bool(img and img.cut_status != "skip" and (not q.get("flags") or q.get("override")))
+        ready = _photo_usable(img)
         # The code shown in Studio must be the exact code typed/pasted into the Library input, not the Library's
         # own internal product_id (a derived SKU segment that can differ from it) - otherwise a code you can see
         # and search for in the Library queue has no matching row in the Studio queue, by eye or by search.
@@ -178,7 +185,7 @@ def _library_ready(s: Session, key: str) -> bool:
     pick_primary(s, key)
     img = s.scalar(select(LibImage).where(LibImage.key == key, LibImage.primary == True))  # noqa: E712
     q = (img.meta or {}) if img else {}
-    return bool(img and img.cut_status != "skip" and (not q.get("flags") or q.get("override")))
+    return _photo_usable(img)
 
 
 # ------------------------------------------------------------------ queue exact codes you type in

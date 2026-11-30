@@ -682,7 +682,7 @@ def report(s: Session) -> dict:
         if not live:
             status, notes = "needs_photo", "No photo found: add one to Raw input named with the product id"
         elif not cut and prim and prim.cut_status != "skip" and (prim.meta or {}).get("flags") and not (prim.meta or {}).get("override"):
-            status, notes = "low_quality", "Photo " + " and ".join(prim.meta["flags"]) + ". Add a better photo or press 'Use anyway'"
+            status, notes = "ready", "Usable, but photo " + " and ".join(prim.meta["flags"]) + " (a better one would help)"
         elif not cut and prim and prim.cut_status != "skip":
             status, notes = "ready", ""
         elif prim and prim.cut_status == "ok":

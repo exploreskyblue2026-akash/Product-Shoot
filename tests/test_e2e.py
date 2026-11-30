@@ -725,7 +725,7 @@ def test_product_memory_quality_gate_and_learning():
     st = wait_job(c)
     rows = {r["code"]: r for r in st["rows"]}
     assert rows["PIP25/BL"]["status"] == "ready"
-    assert rows["PIP25/YE"]["status"] == "low_quality" and "blurry" in rows["PIP25/YE"]["notes"]
+    assert rows["PIP25/YE"]["status"] == "ready" and "blurry" in rows["PIP25/YE"]["notes"]   # flagged, but usable
     # the one analysis writes the product memory too (there is no separate study step); then edit + approve it
     assert c.post("/api/library/plan-all").status_code == 200
     st = wait_job(c)
@@ -746,7 +746,7 @@ def test_product_memory_quality_gate_and_learning():
     try:
         c.post("/api/autopilot", json={"autopilot": True, "auto_approve": False})
         r = c.post("/api/v2/load-shoot").json()
-        assert r["waiting"] == 1                                   # the blurry one is held back, nothing spent
+        assert r["waiting"] == 0                                   # quality flags are advisory: nothing held back
         while pipeline.tick():
             pass
     finally:
