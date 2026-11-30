@@ -2,7 +2,17 @@
 import os
 from pathlib import Path
 
-APP_VERSION = ("5.10.2 (A product whose real photo file is gone AND was never mirrored to Drive - exactly the state "
+APP_VERSION = ("5.10.3 (Found the real reason broken/unresearched products kept landing straight in the Studio "
+               "queue as 'No photo' or 'Shot plan needs approval', despite push-to-Studio being manual (5.10.0): a "
+               "second, completely separate auto-push - v2.auto_sync_queue() - was running on every worker tick, "
+               "all along, with no setting anywhere in Admin to see or turn it off. It pushes a shoot-sheet code "
+               "into Studio the moment it has merely A photo, which is a far looser bar than the Library's own "
+               "'ready' state (full checklist/plan analysis passed, no review flag) - so a code could reach Studio "
+               "before its research had even finished, well before anyone pressed 'Push ready codes to Studio'. "
+               "Now off by default: the only things that reach Studio are what the Library marks 'ready' and what "
+               "its manual push button actually sends - which is what 'push to Studio is manual' was always meant "
+               "to mean.)\n"
+               "5.10.2 (A product whose real photo file is gone AND was never mirrored to Drive - exactly the state "
                "of anything saved before 5.10.1's fix, or before a 'Saved output' Drive repository existed at all - "
                "used to crash generation outright: planner.make_plan() raises when it finds no restorable photo, "
                "and pipeline.process() let that exception go uncaught, so it fell all the way out to a bare 'error' "

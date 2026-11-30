@@ -380,14 +380,32 @@ def test_v2_load_items_shows_the_typed_code_not_the_internal_product_id():
         assert p is not None and p.code == "76618", p.code if p else None   # not "SKU-SEGMENT-9"
 
 
-def test_v2_auto_queue_picks_up_newly_ready_codes_without_a_click():
-    """The Studio queue should fill itself in as codes become ready - no 'Load shoot sheet' click, no waiting on
-    any timer - and it must never touch a product that's already in the queue (so a manual pause/reorder sticks)."""
-    import io, openpyxl
-    from PIL import Image, ImageDraw
+def test_v2_autoqueue_is_off_by_default():
+    """v2_autoqueue bypasses both the Library's own 'ready' gate (full checklist/plan analysis) and the manual
+    'Push ready codes to Studio' button, queuing a code into Studio the instant it has merely A photo - which is
+    exactly how products kept landing in Studio as 'No photo' or 'Shot plan needs approval' moments after research
+    even started, before anyone had pressed anything to send them there. There has never been a setting in Admin to
+    see or turn this off, so it must default off - pushing to Studio stays something that only happens through the
+    Library's own ready-gate and its manual push button."""
     from app import v2
     from app.db import SessionLocal
     c = client()
+    with SessionLocal() as s:
+        assert v2.auto_sync_queue(s) == 0
+
+
+def test_v2_auto_queue_picks_up_newly_ready_codes_without_a_click():
+    """When explicitly turned on (there is no UI for this - it's set directly), the Studio queue fills itself in as
+    codes become ready - no 'Load shoot sheet' click, no waiting on any timer - and it must never touch a product
+    that's already in the queue (so a manual pause/reorder sticks)."""
+    import io, openpyxl
+    from PIL import Image, ImageDraw
+    from app import v2
+    from app.db import SessionLocal, set_setting
+    c = client()
+    with SessionLocal() as s:
+        set_setting(s, "v2_autoqueue", True)
+        s.commit()
     LIB = Path(__file__).parent / "library"
     def photo(color):
         im = Image.new("RGB", (1000, 1000), (255, 255, 255))
@@ -425,6 +443,9 @@ def test_v2_auto_queue_picks_up_newly_ready_codes_without_a_click():
     st = c.get("/api/state").json()
     row = next(x for x in st["queue"] if x["code"] == "CBO30/DG")
     assert row["priority"] == 42 and row["paused"] is True
+    with SessionLocal() as s:
+        set_setting(s, "v2_autoqueue", False)               # restore the default so later tests aren't affected
+        s.commit()
 
 
 def test_saved_hero_only_can_make_more():

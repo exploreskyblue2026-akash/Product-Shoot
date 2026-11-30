@@ -40,13 +40,19 @@ def brand_for(s: Session, text: str) -> str:
 
 # ------------------------------------------------------------------ queue from the shoot sheet
 def auto_sync_queue(s: Session) -> int:
-    """Runs on every worker tick (every few seconds, not on a timer of its own): the moment a shoot-sheet code
-    has a usable photo in the Library, it is pushed into the Studio queue automatically - no 'Load shoot sheet'
-    click needed. Unlike load_shoot_sheet()/load_items(), this NEVER touches a product already in the queue
-    (no priority reset, no clobbering a manual drag-reorder or pause) - it only ever adds brand-new rows for
-    codes that aren't in the Studio queue yet, and only once they're actually ready to shoot. A code with no
-    photo yet is simply skipped and picked up automatically on a later tick once a photo appears."""
-    if get_setting(s, "pipeline_mode", "v1") != "v2" or not get_setting(s, "v2_autoqueue", True):
+    """Off by default (see v2_autoqueue below). When turned on: runs on every worker tick (every few seconds, not on
+    a timer of its own) and pushes a shoot-sheet code into the Studio queue the moment it merely has A photo in the
+    Library - a far looser bar than the Library's own 'ready' state (which also requires the full checklist/plan
+    analysis to pass with no review flag). That gap is exactly why a product could show up in Studio as 'No photo'
+    or 'Shot plan needs approval' moments after landing there: this function queued it the instant a photo appeared,
+    with no regard for whether research, the checklist gate, or anything else had actually finished - completely
+    bypassing both the Library's own readiness check and the manual 'Push ready codes to Studio' button, with no
+    setting in Admin to see or turn this off. Defaulting it off means the only things that ever reach Studio are
+    whatever the Library itself marked 'ready' and the Library's own manual push button sent - consistent with
+    pushing to Studio being manual. Unlike load_shoot_sheet()/load_items(), when enabled this NEVER touches a
+    product already in the queue (no priority reset, no clobbering a manual drag-reorder or pause) - it only ever
+    adds brand-new rows for codes that aren't in the Studio queue yet."""
+    if get_setting(s, "pipeline_mode", "v1") != "v2" or not get_setting(s, "v2_autoqueue", False):
         return 0
     items = get_setting(s, "shoot_list", []) or []
     if not items:
