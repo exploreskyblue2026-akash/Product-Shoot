@@ -324,12 +324,14 @@ def process(pid: int, only: list[int] | None = None):
                     break
                 sh.attempts = (sh.attempts or 0) + 1
                 try:
+                    s.commit()  # end the DB transaction before a long AI call (Postgres kills idle-in-transaction sessions)
                     img = storage.to_output(prov.generate(planner.dialect(prompt, model), shot_raw, model, size, refs=call_refs, style=None))
                 except Exception as e:                    # model unavailable / refused: use the upgrade model once
                     if not escalate or escalated or escalate == model:
                         raise
                     print(f"[pipeline] {model} failed for {p.code} shot {no}, using {escalate}: {str(e)[:160]}")
                     model, escalated = escalate, True
+                    s.commit()  # end the DB transaction before a long AI call (Postgres kills idle-in-transaction sessions)
                     img = storage.to_output(prov.generate(planner.dialect(prompt, model), shot_raw, model, size, refs=call_refs, style=None))
                 used = getattr(prov, "last_model", None) or model     # may differ after a fallback
                 real_cost = getattr(prov, "last_cost", None)          # OpenRouter's own reported cost, if it gave one
@@ -347,6 +349,7 @@ def process(pid: int, only: list[int] | None = None):
                 else:
                     try:
                         qref = _sheet([hero_ref, shot_raw] if hero_ref else [shot_raw] + refs[:2])
+                        s.commit()  # end the DB transaction before a long AI call (Postgres kills idle-in-transaction sessions)
                         result = prov.qc(qref, img, {"kind": sh.kind, "no": no, "facts": facts, "sheet": True,
                                                      "vs_hero": bool(hero_ref)}, rv.data)
                         _charge(s, p, "qc", config.model_name(config.MODEL_VISION), config.COST_VISION, sh)
@@ -412,6 +415,7 @@ def _reuse_input(s: Session, p: Product, sh: Shot, rec: dict, prov, model: str, 
         edit_model = (get_setting(s, "model_edit", "") or "").strip() or model
         prompt = planner.EDIT_PROMPT.format(edits="\n".join(f"- {e}" for e in pick["edits"]))
         try:
+            s.commit()  # end the DB transaction before a long AI call (Postgres kills idle-in-transaction sessions)
             out = storage.to_output(prov.generate(planner.dialect(prompt, edit_model), data, edit_model, size, refs=[], style=None))
         except Exception as e:
             print(f"[pipeline] light edit failed for {p.code} {sh.kind}: {e}")
@@ -421,6 +425,7 @@ def _reuse_input(s: Session, p: Product, sh: Shot, rec: dict, prov, model: str, 
         _charge(s, p, "image", used, real_cost if real_cost is not None else config.image_cost(used, size), sh)
         how = {"method": "light_edit", "source": img.path, "edits": pick["edits"]}
         try:
+            s.commit()  # end the DB transaction before a long AI call (Postgres kills idle-in-transaction sessions)
             result = prov.qc(_sheet([data]), out, {"kind": sh.kind, "no": sh.no, "facts": planner.qc_facts(rec.get("json") or {}),
                                                    "sheet": True, "vs_hero": False}, rv.data)
             _charge(s, p, "qc", config.model_name(config.MODEL_VISION), config.COST_VISION, sh)
@@ -592,10 +597,23 @@ def tick() -> bool:
             process(pid, only)
         except Exception as e:
             traceback.print_exc()
+            transient = any(w in str(e) for w in ("IdleInTransaction", "terminating connection", "server closed the connection",
+                                                  "SSL connection has been closed", "OperationalError"))
             with SessionLocal() as s:
                 p = s.get(Product, pid)
+                tries = int((p.data or {}).get("db_retries", 0))
+                if transient and tries < 2:
+                    # a dropped database connection is not the product's fault: put it back and carry on where it was
+                    p.stage, p.error = "queue", ""
+                    p.data = {**(p.data or {}), "db_retries": tries + 1}
+                    for sh in p.shots:
+                        if sh.status == "gen":
+                            sh.status = "wait"
+                    log(s, "system", f"{p.code}: database connection dropped, retrying automatically")
+                    s.commit()
+                    return True
                 p.stage, p.error = "error", str(e)[:900]
-                p.data = {k: v for k, v in (p.data or {}).items() if k not in ("run_now", "only_shots")}
+                p.data = {k: v for k, v in (p.data or {}).items() if k not in ("run_now", "only_shots", "db_retries")}
                 for sh in p.shots:
                     if sh.status == "gen":
                         sh.status = "wait"

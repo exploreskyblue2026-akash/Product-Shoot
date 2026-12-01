@@ -2,7 +2,11 @@
 import os
 from pathlib import Path
 
-APP_VERSION = ("5.11.1 (Autopilot finishes one product at a time: hero -> QC -> shot 2 -> QC ... -> shot 4, never waiting "
+APP_VERSION = ("5.11.2 (Fixed 'IdleInTransactionSessionTimeout': the worker kept a database transaction open while waiting "
+               "on slow AI calls (image generation, QC, analysis, copy), and Postgres killed the idle connection, stopping the "
+               "product with an error. The transaction is now closed before every AI call, and if a connection still drops the "
+               "product goes back in the queue automatically (up to 2 times) instead of erroring.)\n"
+               "5.11.1 (Autopilot finishes one product at a time: hero -> QC -> shot 2 -> QC ... -> shot 4, never waiting "
                "for a hero approval; a shot that fails QC gets one second try with the QC's reasons written into the prompt, "
                "then moves on; the per-product cost floor allows that retry so all 4 always finish. Prompts tell the image "
                "model to copy the real product detail by detail. The analysis picks 2-3 signature props reused across all 4 "

@@ -130,6 +130,7 @@ def prepare_copy(s: Session, lp, prov=None, force: bool = False) -> dict:
         prov = get_provider()
     model = or_gate(s, get_setting(s, "model_planner", ""))
     facts = research_facts(lp)
+    s.commit()  # end the DB transaction before the AI calls below
     if not ld.get("ai_title"):
         title = prov.seo_title({"raw_name": lp.name or lp.product_id, "brand": lp.brand or "", "type": lp.category or "",
                                 "facts": facts, "model": model})

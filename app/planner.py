@@ -302,6 +302,7 @@ def make_plan(s: Session, key: str, prov, charge=None) -> dict:
                                  look=house_look(s), static=static_rules(s), brand=brand_txt,
                                  facts=json.dumps(facts, ensure_ascii=False), schema=json.dumps(SCHEMA, ensure_ascii=False))
     model = or_gate(s, get_setting(s, "model_planner", ""))
+    s.commit()  # end the DB transaction before a long AI call (Postgres kills idle-in-transaction sessions)
     plan, used = prov.plan_product([storage.read(i.path) for i in imgs], prompt, model)
     _, bd = _brand(s, lp)
     plan["_brand"] = {k: bd.get(k) for k in ("brand_name", "palette_hex", "hero_backdrop", "mood_override") if bd.get(k)}
