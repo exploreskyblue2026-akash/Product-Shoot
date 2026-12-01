@@ -166,6 +166,10 @@ class GeminiProvider:
 
     def generate(self, prompt: str, raw: bytes, model: str, size: str = IMAGE_SIZE, refs: list | None = None,
                  style: bytes | None = None) -> bytes:
+        # "google/gemini-3.1-flash-image" is an OpenRouter-style name (provider/model). Google's own API doesn't know
+        # it (404 Not Found), so a slash name without the "openrouter:" prefix is sent through OpenRouter.
+        if "/" in str(model) and not str(model).startswith("openrouter:"):
+            model = "openrouter:" + str(model).strip()
         if str(model).startswith("openrouter:"):               # FLUX.2, gpt-image-1 etc. through OpenRouter
             from . import openrouter
             imgs = [raw] + list(refs or [])[:3] + ([style] if style else [])   # style ref is a real input, not dropped

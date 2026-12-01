@@ -2,7 +2,9 @@
 import os
 from pathlib import Path
 
-APP_VERSION = ("5.11.3 (A failed retry no longer stops the product: when the second try after a QC fail errors (e.g. the "
+APP_VERSION = ("5.11.4 (A model typed as 'google/gemini-3.1-flash-image' (OpenRouter style, no 'openrouter:' prefix) was sent "
+               "to Google's own API, which answered 404 Not Found; slash names now go through OpenRouter automatically.)\n"
+               "5.11.3 (A failed retry no longer stops the product: when the second try after a QC fail errors (e.g. the "
                "upgrade model's quota is used up - 429 RESOURCE_EXHAUSTED), the first image is kept for review and the run moves "
                "on to the next shot.)\n"
                "5.11.2 (Fixed 'IdleInTransactionSessionTimeout': the worker kept a database transaction open while waiting "
