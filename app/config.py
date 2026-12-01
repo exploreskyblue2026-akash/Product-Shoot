@@ -2,7 +2,10 @@
 import os
 from pathlib import Path
 
-APP_VERSION = ("5.11.2 (Fixed 'IdleInTransactionSessionTimeout': the worker kept a database transaction open while waiting "
+APP_VERSION = ("5.11.3 (A failed retry no longer stops the product: when the second try after a QC fail errors (e.g. the "
+               "upgrade model's quota is used up - 429 RESOURCE_EXHAUSTED), the first image is kept for review and the run moves "
+               "on to the next shot.)\n"
+               "5.11.2 (Fixed 'IdleInTransactionSessionTimeout': the worker kept a database transaction open while waiting "
                "on slow AI calls (image generation, QC, analysis, copy), and Postgres killed the idle connection, stopping the "
                "product with an error. The transaction is now closed before every AI call, and if a connection still drops the "
                "product goes back in the queue automatically (up to 2 times) instead of erroring.)\n"

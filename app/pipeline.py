@@ -327,6 +327,12 @@ def process(pid: int, only: list[int] | None = None):
                     s.commit()  # end the DB transaction before a long AI call (Postgres kills idle-in-transaction sessions)
                     img = storage.to_output(prov.generate(planner.dialect(prompt, model), shot_raw, model, size, refs=call_refs, style=None))
                 except Exception as e:                    # model unavailable / refused: use the upgrade model once
+                    if result is not None:
+                        # a RETRY failed (quota, refusal...): keep the image we already have for review and move on
+                        # to the next shot, instead of stopping the whole product.
+                        print(f"[pipeline] retry with {model} failed for {p.code} shot {no}, keeping first image: {str(e)[:160]}")
+                        sh.qc = {**(sh.qc or {}), "retry_error": f"{model}: {str(e)[:200]}"}
+                        break
                     if not escalate or escalated or escalate == model:
                         raise
                     print(f"[pipeline] {model} failed for {p.code} shot {no}, using {escalate}: {str(e)[:160]}")
