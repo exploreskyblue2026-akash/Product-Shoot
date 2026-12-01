@@ -52,6 +52,54 @@ def _tier(name: str) -> int:
     return 0 if "lite" in n else 2 if "pro" in n else 1
 
 
+_VO = {"at": 0.0, "v": ""}
+
+
+def _vision_override() -> str:
+    """Admin 'Vision / QC model' (model_vision). When it names an OpenRouter model, every vision and text call that
+    used Google's API directly (QC, product memory, titles, descriptions, style briefs) goes through OpenRouter."""
+    import time
+    if time.time() - _VO["at"] > 30:
+        v = ""
+        try:
+            from ..db import SessionLocal, get_setting
+            with SessionLocal() as s:
+                v = (get_setting(s, "model_vision", "") or "").strip()
+                if v and not get_setting(s, "use_openrouter", False):
+                    v = ""
+        except Exception:
+            v = ""
+        if v and "/" in v and not v.startswith("openrouter:"):
+            v = "openrouter:" + v
+        _VO.update(at=time.time(), v=v if v.startswith("openrouter:") else "")
+    return _VO["v"]
+
+
+class _Txt:
+    def __init__(self, text):
+        self.text = text
+
+
+def _openrouter_vision(model: str, kw: dict):
+    from . import openrouter
+    contents = kw.get("contents") or []
+    if not isinstance(contents, list):
+        contents = [contents]
+    texts, imgs = [], []
+    for c in contents:
+        if isinstance(c, str):
+            texts.append(c)
+        elif getattr(c, "inline_data", None) is not None and c.inline_data.data:
+            imgs.append(c.inline_data.data)
+        elif getattr(c, "text", None):
+            texts.append(c.text)
+    cfg = kw.get("config")
+    json_mode = bool(cfg is not None and getattr(cfg, "response_mime_type", None) == "application/json")
+    temp = getattr(cfg, "temperature", None) if cfg is not None else None
+    return _Txt(openrouter.complete(model.split(":", 1)[1], "\n".join(texts), imgs[:6], json_mode=json_mode,
+                                    temperature=0.2 if temp is None else temp))
+
+
 class GeminiProvider:
     _resolved: dict = {}
 
@@ -64,6 +112,10 @@ class GeminiProvider:
         """Call a model with retries. Busy/limit errors (503, 429) wait and retry, then try another available
         model of the same kind. 'Not found' switches to the closest available model straight away."""
         import time
+        if kind == "vision":
+            ov = _vision_override()
+            if ov:
+                return _openrouter_vision(ov, kw)
         model = self._resolved.get(model, model)
         tried = [model]
         last = ""

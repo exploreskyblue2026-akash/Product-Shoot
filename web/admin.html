@@ -136,6 +136,7 @@ pre.prompt{margin:0;font-family:var(--f-mono);font-size:12px;line-height:1.55;wh
             <div class="field"><label for="s-model_use_case">3 · Use case</label><input id="s-model_use_case" class="mono" data-setting="model_use_case"></div>
             <div class="field"><label for="s-model_detail">4 · Detail</label><input id="s-model_detail" class="mono" data-setting="model_detail"></div>
             <div class="field"><label for="s-escalate_model">If QC fails, retry once with (blank = no upgrade)</label><input id="s-escalate_model" class="mono" data-setting="escalate_model" placeholder="gemini-3-pro-image"></div>
+            <div class="field"><label for="s-model_vision">Vision / QC model (quality checks, product memory, titles, descriptions). Blank = Google Gemini key; e.g. <code>openrouter:google/gemini-3-flash-preview</code> to run everything through OpenRouter</label><input id="s-model_vision" class="mono" data-setting="model_vision" placeholder="openrouter:google/gemini-3-flash-preview"></div>
           </div>
           <div class="toolbar" style="margin-top:12px"><button class="btn" type="button" data-save-settings>Save models</button></div>
         </section>

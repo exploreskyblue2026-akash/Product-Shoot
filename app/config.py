@@ -2,7 +2,10 @@
 import os
 from pathlib import Path
 
-APP_VERSION = ("5.11.4 (A model typed as 'google/gemini-3.1-flash-image' (OpenRouter style, no 'openrouter:' prefix) was sent "
+APP_VERSION = ("5.11.5 (OpenRouter-only mode: new Admin field 'Vision / QC model'. Set it to an OpenRouter model and every "
+               "call that used the Google Gemini key directly - quality checks, product memory, titles, descriptions, style "
+               "briefs - goes through OpenRouter instead.)\n"
+               "5.11.4 (A model typed as 'google/gemini-3.1-flash-image' (OpenRouter style, no 'openrouter:' prefix) was sent "
                "to Google's own API, which answered 404 Not Found; slash names now go through OpenRouter automatically.)\n"
                "5.11.3 (A failed retry no longer stops the product: when the second try after a QC fail errors (e.g. the "
                "upgrade model's quota is used up - 429 RESOURCE_EXHAUSTED), the first image is kept for review and the run moves "
