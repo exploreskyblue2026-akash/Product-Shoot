@@ -26,12 +26,15 @@ B_PASS = 9                                                     # scored checkpoi
 
 # What each slot must do: fixed camera / framing rules (the dynamic plan fills in the rest).
 SLOT_STATIC = {
-    "hero": "HERO: the product itself, clean, premium, instantly readable. Camera direction from the product's form "
+    "hero": "HERO: the real product, exactly as it is, as the clear star of the frame - placed in a setting that "
+            "resonates with what it is and who uses it (a desk scene for stationery, a school/study corner for a bag, "
+            "a craft table for art supplies), not an empty backdrop. Camera direction from the product's form "
             "(flat/thin -> straight top-down flat lay; long & thin -> top-down or high 60-75 deg; standing -> eye level or "
             "low 3/4; boxy -> 3/4 at 30-45 deg; soft -> eye level). 85-100mm look (50-85mm for top-down), never wide angle. "
-            "Product 55-70% of the frame, at least 8% clean margin, nothing cropped, f/8-f/11 so the whole product is sharp. "
-            "One simple surface (plus a plain wall only when not top-down); no window, furniture edge or line through the "
-            "product. Related props around the product (as many as the brand rules call for), never overlapping it.",
+            "Product 50-65% of the frame, at least 8% clean margin, nothing cropped, f/8-f/11 so the whole product is sharp; "
+            "the setting softly recedes behind it. The shoot's signature props (the same ones reused in the other 3 shots) "
+            "sit around the product, related to it, never overlapping, hiding or touching its logo or printed text. "
+            "Soft, diffused, even light only: no hard or sharp shadows, no harsh highlights, no direct-sun look.",
     "lifestyle": "LIFESTYLE: the product in its owner's real world. 35-50mm look, product 30-45% of the frame and clearly "
                  "the focus. A real moment, 3-5 props the owner really has, part of a person allowed (never a face). "
                  "Background tells the place, softly out of focus.",
@@ -494,7 +497,8 @@ def render(plan: dict, kind: str, static: str, anchored: bool, approved_facts: s
             "The second image is our approved hero shot of the same product: the product must look identical to it. "
             if anchored else "") + "Copy the product from these exactly, as if the real product was photographed in "
             "the new set: keep its exact silhouette, proportions, colours, every printed word, logo, stitching, zips, "
-            "hardware and parts. Do not redesign, simplify or 'improve' anything; only the set, props, light and camera change.",
+            "hardware and parts. Do not redesign, simplify or 'improve' anything; only the set, props, light and camera change. "
+            "Light: soft and diffused everywhere - no hard/sharp shadows, harsh highlights or direct sunlight.",
         "PRODUCT - DO NOT CHANGE: " + "; ".join(p for p in product if p) + ".",
         f"MUST KEEP: {_j(plan.get('must_keep'))}." if plan.get("must_keep") else "",
         approved_facts,

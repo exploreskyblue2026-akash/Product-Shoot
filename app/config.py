@@ -2,7 +2,11 @@
 import os
 from pathlib import Path
 
-APP_VERSION = ("5.11.5 (OpenRouter-only mode: new Admin field 'Vision / QC model'. Set it to an OpenRouter model and every "
+APP_VERSION = ("5.11.6 (Hero rewritten: the exact real product in a setting that resonates with what it is (not an empty "
+               "backdrop), the shoot's signature props reused from the other shots around it, soft diffused light only - no "
+               "sharp shadows or harsh highlights - and the product itself never changed. Soft light is now also in every "
+               "shot's prompt.)\n"
+               "5.11.5 (OpenRouter-only mode: new Admin field 'Vision / QC model'. Set it to an OpenRouter model and every "
                "call that used the Google Gemini key directly - quality checks, product memory, titles, descriptions, style "
                "briefs - goes through OpenRouter instead.)\n"
                "5.11.4 (A model typed as 'google/gemini-3.1-flash-image' (OpenRouter style, no 'openrouter:' prefix) was sent "
