@@ -2,7 +2,10 @@
 import os
 from pathlib import Path
 
-APP_VERSION = ("5.12.0 (Already generated codes never re-enter the queue: a code whose product is approved/saved or pushed to "
+APP_VERSION = ("5.12.1 (Already-generated codes are removed from the queue: rows whose code is already approved or pushed to "
+               "Shopify (duplicates made before 5.12.0) are cleared automatically once a minute, and a new '↻ Refresh queue' "
+               "button in Studio does it on demand and reloads the queue.)\n"
+               "5.12.0 (Already generated codes never re-enter the queue: a code whose product is approved/saved or pushed to "
                "Shopify is skipped by every way into Studio (Library push, typed codes, shoot sheet) and reported as 'Already "
                "generated'; Regenerate on the product is the way to redo it. Typed codes in Studio pull ready codes from the "
                "Library's research. Explanatory text removed or shortened across all pages. Faster: the Studio refresh made one "

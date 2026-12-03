@@ -1763,6 +1763,20 @@ def test_already_generated_codes_never_requeue():
         assert r["already_done"] == ["DONE-1"] and s.query(Product).count() == n
 
 
+def test_refresh_queue_drops_already_generated_duplicates():
+    from app.db import SessionLocal, Product
+    c = client()
+    with SessionLocal() as s:
+        s.add(Product(code="DUP-1", name="x", stage="saved", data={"v2": True, "lib_key": "DUPKEY1"}))
+        s.add(Product(code="DUP-1", name="x", stage="queue", data={"v2": True, "lib_key": "DUPKEY1"}))
+        s.add(Product(code="KEEP-1", name="y", stage="queue", data={"v2": True, "lib_key": "KEEPKEY1"}))
+        s.commit()
+    r = c.post("/api/v2/refresh-queue").json()
+    assert r["removed"] == ["DUP-1"], r
+    codes = [q["code"] for q in c.get("/api/state").json()["queue"]]
+    assert "DUP-1" not in codes and "KEEP-1" in codes
+
+
 def test_copy_from_research_and_reviewed_copy_wins():
     from app.db import SessionLocal, LibProduct, Product
     from app import shopq

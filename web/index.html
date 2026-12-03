@@ -196,6 +196,7 @@ body{margin:0}[hidden]{display:none!important}
 
     <section class="sec" aria-labelledby="q-h">
       <div class="sec-h"><h2 id="q-h"><span class="step-n">2</span>Queue</h2><span class="hint">by product code</span></div>
+      <button class="btn sm" type="button" id="q-refresh" style="width:100%;margin-bottom:6px" title="Remove already-generated codes and reload the queue">↻ Refresh queue</button>
       <button class="btn sm" type="button" id="q-clear-stuck" style="width:100%;margin-bottom:6px" title="Remove rows stuck as 'No photo' or 'Error' from the queue">Clear stuck (no photo / error) rows</button>
       <div class="list scroll" id="queue"></div>
     </section>
@@ -365,6 +366,7 @@ $("#v2-codes-add").addEventListener("click",async()=>{const v=$("#v2-codes").val
     if(r.sent_to_library&&r.sent_to_library.length)bits.push(`${r.sent_to_library.length} sent to the Library for research first (${r.sent_to_library.join(", ")}) - they'll appear here once ready`);
     if(r.not_found&&r.not_found.length)bits.push(`not found: ${r.not_found.join(", ")}`);
     toast(bits.join(". ")||"Nothing to queue");await refresh()}catch(e){toast(e.message)}});
+$("#q-refresh").addEventListener("click",async()=>{const b=$("#q-refresh");b.disabled=true;try{const r=await api("/api/v2/refresh-queue",{method:"POST"});toast(r.removed.length?`Removed ${r.removed.length} already-generated: ${r.removed.join(", ")}`:"Queue is up to date");await refresh()}catch(e){toast(e.message)}finally{b.disabled=false}});
 $("#q-clear-stuck").addEventListener("click",async()=>{try{const r=await api("/api/v2/clear-stuck",{method:"POST"});toast(`${r.removed} stuck row(s) removed`);await refresh()}catch(e){toast(e.message)}});
 // drag & drop priority in the queue
 (()=>{const box=$("#queue");let drag=null;

@@ -1159,6 +1159,17 @@ def v2_clear_stuck(u=Depends(need("editor"))):
     return {"ok": True, "removed": n}
 
 
+@app.post("/api/v2/refresh-queue")
+def v2_refresh_queue(u=Depends(need("editor"))):
+    """Manual queue refresh: drop already-generated codes and re-queue rows whose photos are now usable."""
+    from . import v2
+    with SessionLocal() as s:
+        gone = v2.drop_already_generated(s)
+        pipeline._heal_needs_photo(s)
+        s.commit()
+    return {"ok": True, "removed": gone}
+
+
 class MoveIn(BaseModel):
     to: str = "up"          # up | down | top | bottom
 

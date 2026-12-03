@@ -266,3 +266,33 @@ def retire_scene(s: Session, scene_id: int):
     if a:
         a.retired = True
         s.commit()
+
+
+def drop_already_generated(s: Session) -> list[str]:
+    """Remove queue rows whose code is already generated: another row for the same Library code (or the same code)
+    is approved/saved or pushed to Shopify. These are duplicates made before the queue skipped done codes. A row that
+    has no generated image is deleted; one that has images is set aside as rejected (hidden from the queue)."""
+    from .db import Shot
+    prods = [p for p in s.scalars(select(Product)) if (p.data or {}).get("v2")]
+    done = [p for p in prods if p.stage == "saved" or p.shopify_id
+            or ((p.data or {}).get("shopify") or {}).get("status") == "pushed"]
+    keys = {(p.data or {}).get("lib_key") for p in done} - {None, ""}
+    codes = {(p.code or "").strip().upper() for p in done} - {""}
+    out = []
+    for p in prods:
+        if p in done or p.stage not in ("queue", "gen", "review", "error", "needs_photo", "plan"):
+            continue
+        if (p.data or {}).get("run_now"):
+            continue                                   # someone pressed Regenerate on purpose
+        if (p.data or {}).get("lib_key") in keys or (p.code or "").strip().upper() in codes:
+            if any(sh.image_path for sh in p.shots):
+                p.stage, p.error = "rejected", "Duplicate: this code is already generated"
+            else:
+                for sh in list(p.shots):
+                    s.delete(sh)
+                s.delete(p)
+            out.append(p.code)
+    if out:
+        log(s, "v2", f"Removed {len(out)} already-generated code(s) from the queue: " + ", ".join(out))
+    s.commit()
+    return out

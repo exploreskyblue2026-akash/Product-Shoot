@@ -515,6 +515,9 @@ def rescan_watched(s: Session):
             scan(s, src)
 
 
+_DEDUPE = {"at": 0.0}
+
+
 def _heal_needs_photo(s: Session) -> None:
     """A Studio row stuck as "No photo" whose Library code now has a usable photo (quality flags are advisory - see
     v2._photo_usable) is put straight back in the queue, so photos the Inspector already shows are actually used."""
@@ -534,6 +537,9 @@ def _heal_needs_photo(s: Session) -> None:
         set_setting(s, "shoot_list", items)
         log(s, "system", "Plan approval switched to 'Never': products waiting for approval released")
         s.commit()
+    if time.time() - _DEDUPE["at"] > 60:              # once a minute: already-generated codes leave the queue
+        _DEDUPE["at"] = time.time()
+        v2.drop_already_generated(s)
     stuck = list(s.scalars(select(Product).where(Product.stage == "needs_photo")))
     items = [{"key": (p.data or {}).get("lib_key"), "code": p.code, "priority": (p.data or {}).get("priority", 10_000)}
              for p in stuck if (p.data or {}).get("lib_key") and v2._library_ready(s, p.data["lib_key"])]
