@@ -82,7 +82,7 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:4px;background:var(
 <main>
   <section class="panel">
     <div class="panel-h"><h2>1 · Listing sheet <span class="hint">(optional)</span></h2><span class="chip mute" id="ls-chip">None loaded</span></div>
-    <p class="hint" style="margin-top:0">The products the website team wants listed. Needs a code column (<b>Product ID</b>, <b>Item code</b>, <b>EAN/Barcode</b> or <b>SKU</b>). Optional columns: <b>Category</b>, <b>Collections</b>, <b>Tags</b>, <b>Template</b>, <b>Title</b>, <b>Description</b> (several values separated by <span class="mono">|</span> or <span class="mono">,</span>).</p>
+    
     <div class="row"><label class="btn" for="ls-file">Upload listing sheet (.xlsx / .csv)</label><input type="file" id="ls-file" accept=".xlsx,.csv" hidden>
       <button class="btn" type="button" id="ls-clear">Remove sheet</button>
       <div class="field" style="flex:1 1 260px"><label for="tpl">Default theme template (used when the sheet has none)</label><input id="tpl" class="mono" placeholder="e.g. product-stationery (blank = store default)"></div>
@@ -91,14 +91,14 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:4px;background:var(
 
   <section class="panel">
     <div class="panel-h"><h2>2 · Push to Shopify</h2><span class="chip mute" id="job">Idle</span></div>
-    <p class="hint" style="margin-top:0">Push finds the store product by <b>barcode</b>, then <b>SKU</b>. Fields are <b>filled only when empty</b> in Shopify unless you tick overwrite. Images already on the product are never uploaded twice. Collections must already exist; none are created. <b>Price and inventory are never changed.</b> If nothing matches, a <b>draft</b> is created. Click <b>Preview</b> to see every field before pushing.</p>
+    
     <div class="stats" id="tabs" role="tablist" style="margin-bottom:12px"></div>
     <div class="row" style="margin-bottom:10px"><button class="btn primary" id="push-sel" type="button">Push selected</button><button class="btn" id="push-ready" type="button">Push all in this list</button><button class="btn" id="skip-sel" type="button">Skip selected</button>
       <fieldset style="border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:0">
         <legend><b>Checkpoint · what to do with Shopify's current product info</b></legend>
         <label style="display:block"><input type="radio" name="owmode" value="add" checked> <b>Add</b> the AI title, description and details only where Shopify's field is empty (keep what's there)</label>
         <label style="display:block"><input type="radio" name="owmode" value="replace"> <b>Replace</b> Shopify's current title, description, category, type, vendor, tags and template with the AI output</label>
-        <span class="hint">SKU, barcode, price and inventory are never touched. Use Preview to see every change first.</span>
+        
         <input type="checkbox" id="ow" hidden>
       </fieldset>
       <label class="hint" style="align-self:center"><input type="checkbox" id="rep" checked> Replace the product's old images with the new shots (old ones are removed only after the new ones are uploaded)</label>
@@ -116,7 +116,7 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:4px;background:var(
       <label>Description (HTML)<textarea id="pv-desc" rows="9"></textarea></label>
       <div style="display:flex;gap:8px"><button class="btn sm primary" type="button" id="pv-save">Save reviewed copy</button>
         <button class="btn sm" type="button" id="pv-rewrite">Rewrite from research</button></div>
-      <div class="hint">Saved copy is what the push writes to Shopify. Preview the description below.</div>
+      
       <div id="pv-html" style="border:1px solid var(--line);border-radius:8px;padding:10px"></div>
     </div>
     <div class="tw"><table><thead><tr><th>Field</th><th>Now in Shopify</th><th>Tool will write</th><th>Action</th></tr></thead><tbody id="pv-rows"></tbody></table></div>

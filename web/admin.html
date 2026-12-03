@@ -79,7 +79,7 @@ pre.prompt{margin:0;font-family:var(--f-mono);font-size:12px;line-height:1.55;wh
         <div class="panel-h"><h2>What's actually sent</h2>
           <div class="field" style="flex-direction:row;align-items:center;gap:8px"><label for="pv-shot">Shot</label><select id="pv-shot" style="min-height:32px;padding:4px 8px"><option value="1" selected>1 Hero</option><option value="2">2 Lifestyle</option><option value="3">3 Use case</option><option value="4">4 Detail</option></select></div>
         </div>
-        <p class="hint" style="margin-top:0">Written fresh from the product's own analysis and the checklist — there is nothing here to edit; this is a window onto the real prompt, not a template.</p>
+        
         <pre class="prompt" id="prompt">Loading…</pre>
         <p class="hint" id="pv-for" style="margin:8px 0 0"></p>
       </section>
@@ -110,7 +110,7 @@ pre.prompt{margin:0;font-family:var(--f-mono);font-size:12px;line-height:1.55;wh
           </form>
         </section>
         <section class="panel">
-          <div class="panel-h"><h2>Connections · on / off</h2><span class="hint">A switched-off connection is never called</span></div>
+          <div class="panel-h"><h2>Connections · on / off</h2></div>
           <div class="form2">
             <div class="field"><label>Google Gemini (analysis, images, QC)</label><input value="Always on: the main AI" disabled></div>
             <div class="field"><label for="s-use_openrouter">OpenRouter (FLUX etc.)</label><select id="s-use_openrouter" data-setting="use_openrouter" data-type="bool"><option value="false">Off (Gemini only)</option><option value="true">On (only for model boxes starting with openrouter:)</option></select></div>
@@ -129,14 +129,14 @@ pre.prompt{margin:0;font-family:var(--f-mono);font-size:12px;line-height:1.55;wh
             <div class="field"><label for="s-model_other">Fast model (used by Standard, and by Premium for use case/lifestyle)</label><input id="s-model_other" class="mono" data-setting="model_other"></div>
           </div>
           <h3 style="margin:18px 0 4px;font-size:15px">Model per shot <span class="hint">(blank = use Cost mode)</span></h3>
-          <p class="hint" style="margin:0 0 8px">Gemini: <span class="mono">gemini-3-pro-image</span>, <span class="mono">gemini-nano-banana-2.1</span>. OpenRouter: start with <span class="mono">openrouter:</span>, e.g. <span class="mono">openrouter:black-forest-labs/flux.2-pro:free</span>.</p>
+          
           <div class="form2">
             <div class="field"><label for="s-model_hero">1 · Hero</label><input id="s-model_hero" class="mono" data-setting="model_hero"></div>
             <div class="field"><label for="s-model_lifestyle">2 · Lifestyle</label><input id="s-model_lifestyle" class="mono" data-setting="model_lifestyle"></div>
             <div class="field"><label for="s-model_use_case">3 · Use case</label><input id="s-model_use_case" class="mono" data-setting="model_use_case"></div>
             <div class="field"><label for="s-model_detail">4 · Detail</label><input id="s-model_detail" class="mono" data-setting="model_detail"></div>
             <div class="field"><label for="s-escalate_model">If QC fails, retry once with (blank = no upgrade)</label><input id="s-escalate_model" class="mono" data-setting="escalate_model" placeholder="gemini-3-pro-image"></div>
-            <div class="field"><label for="s-model_vision">Vision / QC model (quality checks, product memory, titles, descriptions). Blank = Google Gemini key; e.g. <code>openrouter:google/gemini-3-flash-preview</code> to run everything through OpenRouter</label><input id="s-model_vision" class="mono" data-setting="model_vision" placeholder="openrouter:google/gemini-3-flash-preview"></div>
+            <div class="field"><label for="s-model_vision">Vision / QC model</label><input id="s-model_vision" class="mono" data-setting="model_vision" placeholder="openrouter:google/gemini-3-flash-preview"></div>
           </div>
           <div class="toolbar" style="margin-top:12px"><button class="btn" type="button" data-save-settings>Save models</button></div>
         </section>
@@ -158,7 +158,7 @@ pre.prompt{margin:0;font-family:var(--f-mono);font-size:12px;line-height:1.55;wh
         <div class="toolbar" style="margin-top:12px"><button class="btn primary" type="submit">Add repository</button><button class="btn" type="button" id="repo-cancel">Cancel</button></div>
       </form>
       <div class="grid4" id="repo-grid"></div>
-      <p class="hint">Input repositories also appear in the studio's left column. A Drive "Saved output" repository receives every approved shot.</p>
+      
     </section>
 
     <!-- AUTOPILOT -->
@@ -167,18 +167,18 @@ pre.prompt{margin:0;font-family:var(--f-mono);font-size:12px;line-height:1.55;wh
       <section class="panel">
         <div class="form2">
           <div class="field"><label for="s-plan_review">Plan approval before generating</label><select id="s-plan_review" data-setting="plan_review"><option value="never">Never · generate straight away (default)</option><option value="flagged">Only plans the analysis flags as risky</option><option value="always">Always</option></select></div>
-          <div class="field"><label for="s-model_planner">Analysis / SEO model (blank = best Gemini Pro; drives product analysis, shot-prompt drafting, titles &amp; descriptions — openrouter:... needs the OpenRouter switch on, above)</label><input id="s-model_planner" class="mono" data-setting="model_planner" placeholder="auto"></div>
+          <div class="field"><label for="s-model_planner">Analysis / SEO model</label><input id="s-model_planner" class="mono" data-setting="model_planner" placeholder="auto"></div>
           <div class="field" style="grid-column:1/-1"><label for="s-house_look">House look: the same light, colour and finish in every image of every product (one line per rule)</label><textarea id="s-house_look" data-setting="house_look" rows="7" class="mono" style="font-size:12px"></textarea></div>
           <div class="field" style="grid-column:1/-1"><label for="s-static_rules">Static rules: sent with every shot of every product (one rule per line)</label><textarea id="s-static_rules" data-setting="static_rules" rows="10" class="mono" style="font-size:12px"></textarea></div>
           <div class="field"><label for="s-cost_mode">Cost mode</label><select id="s-cost_mode" data-setting="cost_mode"><option value="economy">Economy · Lite model, 1K (cheapest)</option><option value="standard">Standard · Nano Banana 2.1, 1K</option><option value="premium">Premium · Pro for hero/detail, 2K</option><option value="max">Max · Pro for all 4 shots, 2K (best text)</option><option value="gpt">GPT · Image 2.6 Sunburst/Flare, xhigh (needs OpenRouter on) — top-ranked quality, cheaper than Pro</option></select></div>
           <div class="field"><label for="s-default_shots">Shots generated automatically</label><select id="s-default_shots" data-setting="default_shots" data-type="list"><option value="1">Hero only (others on demand)</option><option value="1,2">Hero + lifestyle</option><option value="1,2,4">Hero + lifestyle + detail (skips use case)</option><option value="1,2,3,4">All 4 shots</option></select></div>
-          <div class="field"><label for="s-max_cost_product">Max cost per product (USD) — this is a hard ceiling: if your Cost mode above (e.g. Premium/Max) would cost more than this for the shots you've asked for, the run stops partway through and the rest of the shots are never made. The agent always raises its own working ceiling to fit the Cost mode and shot count you picked, so this number only matters if you want a LOWER cap than that.</label><input id="s-max_cost_product" data-setting="max_cost_product" data-type="float" inputmode="decimal"></div>
+          <div class="field"><label for="s-max_cost_product">Max cost per product (USD)</label><input id="s-max_cost_product" data-setting="max_cost_product" data-type="float" inputmode="decimal"></div>
           <div class="field"><label for="s-daily_budget">Daily budget (USD)</label><input id="s-daily_budget" data-setting="daily_budget" data-type="float" inputmode="decimal"></div>
           <div class="field"><label for="s-hero_gate">If the hero fails QC</label><select id="s-hero_gate" data-setting="hero_gate" data-type="bool"><option value="true">Stop, don't make other shots</option><option value="false">Continue with other shots</option></select></div>
-          <div class="field"><label for="s-hero_review">Hero waits for approval — shots 2-4 copy the hero, so a wrong hero would spoil all of them. On: only the hero is made; a person has to click Approve before shots 2-4 start, even with autopilot and Auto-approve switched on. Off: every requested shot is generated in one go, with no pause after the hero - what the Library's "Run the agent" button needs if you want it to finish a product end to end without you coming back to approve the hero.</label><select id="s-hero_review" data-setting="hero_review" data-type="bool"><option value="true">Wait for the hero to be approved first</option><option value="false">No wait, generate every shot in one go</option></select></div>
+          <div class="field"><label for="s-hero_review">Hero waits for approval</label><select id="s-hero_review" data-setting="hero_review" data-type="bool"><option value="true">Wait for the hero to be approved first</option><option value="false">No wait, generate every shot in one go</option></select></div>
           <div class="field"><label for="s-qc_mode">QC strictness</label><select id="s-qc_mode" data-setting="qc_mode"><option value="light">Light · fail only on shape, label, artefacts</option><option value="full">Full · all 8 checks</option></select></div>
           <div class="field"><label for="s-usd_inr">USD → INR rate (for display)</label><input id="s-usd_inr" data-setting="usd_inr" data-type="float" inputmode="decimal"></div>
-          <div class="field"><label for="s-auto_approve">Auto-approve — saves and (if switched on above) publishes a product once every shot it made has passed QC, with nobody clicking Approve. This is separate from "Hero waits for approval" below: that one decides whether shots 2-4 start at all before a person looks at the hero.</label><select id="s-auto_approve" data-setting="auto_approve" data-type="bool"><option value="true">When all QC checks pass</option><option value="false">Never (always review)</option></select></div>
+          <div class="field"><label for="s-auto_approve">Auto-approve</label><select id="s-auto_approve" data-setting="auto_approve" data-type="bool"><option value="true">When all QC checks pass</option><option value="false">Never (always review)</option></select></div>
           <div class="field"><label for="s-retries">Automatic retries per failed shot</label><select id="s-retries" data-setting="retries" data-type="int"><option value="0">0 · send to review (recommended)</option><option value="1">1 · one paid retry</option><option value="2">2 · two paid retries</option></select></div>
           <div class="field"><label for="s-publish_shopify">After approval</label><select id="s-publish_shopify" data-setting="publish_shopify" data-type="bool"><option value="false">Save to Drive only</option><option value="true">Save and publish Shopify draft</option></select></div>
           <div class="field"><label for="s-shopify_replace_images">When auto-publishing to Shopify</label><select id="s-shopify_replace_images" data-setting="shopify_replace_images" data-type="bool"><option value="true">Replace the product's old photos with the new shots (recommended)</option><option value="false">Add the new shots alongside whatever photos are already there</option></select></div>

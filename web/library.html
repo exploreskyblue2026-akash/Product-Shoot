@@ -82,7 +82,7 @@ main{max-width:1280px;margin:0 auto;padding:20px 16px 60px;display:grid;gap:16px
 <main>
   <section class="panel" aria-labelledby="h-add">
     <div class="panel-h"><h2 id="h-add">Sources</h2> <span class="chip mute" id="job">Idle</span></div>
-    <p class="hint" style="margin-top:0">Drop anything: master sheet, shoot sheet, photos, ZIPs, catalogue PDFs, or scan Drive. Official product photos can also be fetched from each brand's website (set it up on the brand's page).</p>
+    
     <div class="row">
       <label class="field">Google Drive folder or Shared drive link<input id="drive" placeholder="https://drive.google.com/drive/folders/…"></label>
       <button class="btn primary" id="scan" type="button">Scan Drive</button>
@@ -97,7 +97,7 @@ main{max-width:1280px;margin:0 auto;padding:20px 16px 60px;display:grid;gap:16px
 
   <section class="panel" aria-labelledby="h-agent">
     <div class="panel-h"><h2 id="h-agent">Main agent · one button, one code at a time</h2><div class="acts"><a class="btn sm" href="/api/library/report.csv" download>Download report (CSV)</a><button class="btn sm danger" id="lq-wipe" type="button" title="Empty this whole queue and start again">Clear the whole queue</button></div></div>
-    <p class="hint" style="margin-top:0">Paste the codes you need shot - any brand, none needed. Press "Run the agent": it works through the Input queue below, one code at a time from start to finish - finds it (your master sheet, or the brand's own site), pulls its photos (raw input first; if that's not enough, your SkyBlue store, then the brand's official website), analyses every photo, and writes the shot plan for the hero/lifestyle/use-case/detail shots, including telling each one directly when an input photo can be used as-is or with a small edit instead of a fresh generation. Researched codes land in the table below; press "Push ready codes to Studio" whenever you want to send everything that's ready, or turn on the automatic option to have it sent the moment it's ready. Nothing is ever dropped silently - a code that can't be found, has no photo, or needs your OK stays in the table with the reason, and the agent keeps coming back to it on its own.</p>
+    
     <button class="btn primary" id="codes-run" type="button" style="font-size:15px;padding:12px;width:100%;margin-bottom:10px">▶ Run the agent</button>
     <div class="lib-agent-grid">
       <div class="lib-col-in">
@@ -107,7 +107,7 @@ main{max-width:1280px;margin:0 auto;padding:20px 16px 60px;display:grid;gap:16px
         <label class="hint"><input type="checkbox" id="lq-store"> Check our own SkyBlue store for photos first</label>
         <label class="hint"><input type="checkbox" id="lq-web"> Use brand websites for research and photos</label>
         <h3 style="margin:14px 0 4px;font-size:14px">Input queue - waiting to be picked up <span class="chip mute" id="in-n">0</span></h3>
-        <p class="hint" style="margin-top:0">Exactly as you pasted them. The moment the agent starts on a code it disappears from here and shows up on the right with what it found.</p>
+        
         <div class="lib-list-scroll"><table class="lq"><thead><tr><th>Code</th><th></th></tr></thead><tbody id="in"></tbody></table></div>
       </div>
       <div class="lib-col-out">
@@ -119,13 +119,13 @@ main{max-width:1280px;margin:0 auto;padding:20px 16px 60px;display:grid;gap:16px
 
   <section class="panel" aria-labelledby="h-rej" id="rej-panel" hidden>
     <div class="panel-h"><h2 id="h-rej">Rejected</h2><span class="hint" id="rej-n"></span></div>
-    <p class="hint" style="margin-top:0">Codes the main agent, or you, decided not to shoot. They stay here and are never reprocessed until restored.</p>
+    
     <div class="tw" style="overflow-x:auto"><table class="lq"><thead><tr><th>Code</th><th>Brand</th><th>Why</th><th></th></tr></thead><tbody id="rej"></tbody></table></div>
   </section>
 
   <section class="panel" aria-labelledby="h-clu">
     <div class="panel-h"><h2 id="h-clu">How photos were filed</h2></div>
-    <p class="hint" style="margin-top:0">A photo is filed under a product only when its code is certain: <b>1</b> the exact code or EAN as a whole word in the file / folder name, <b>2</b> a brand article number whose colour suffix fits exactly one product, <b>3</b> the brand's official product page (EAN or reference verified on the page), <b>4</b> you. Everything else waits in Unmatched with suggestions; nothing is guessed.</p>
+    
     <div class="acts" style="margin-top:8px"><button class="btn sm" id="rematch" type="button" title="Run the matching ladder again over all unmatched photos">Re-match unmatched photos</button></div>
     <div class="stats" id="clu" style="margin-top:10px"></div>
   </section>
@@ -137,12 +137,12 @@ main{max-width:1280px;margin:0 auto;padding:20px 16px 60px;display:grid;gap:16px
         <label class="hint">At a time <select id="par"><option>1</option><option selected>2</option><option>3</option></select></label>
       </div></div>
     <div class="cq"><div class="now" id="now"></div><div style="flex:1 1 240px;min-width:0"><div id="cqmsg" class="hint">Waiting…</div><div class="bar"><i id="cqbar"></i></div></div></div>
-    <p class="hint" style="margin-bottom:0">Runs in your browser for free. The first run downloads the cut-out model once (about 40–80 MB). After the queue is empty you can close this page; generation runs on the server.</p>
+    
   </section>
 
   <section class="panel" aria-labelledby="h-un">
     <div class="panel-h"><h2 id="h-un">Unmatched photos</h2><span class="hint" id="un-n"></span></div>
-    <p class="hint" style="margin-top:0">Photos whose code could not be found in the master sheet (for example files named with a brand article number that is not in your sheet). Click a suggestion or type the code, then Assign; Discard banners and lifestyle shots.</p>
+    
     <div class="un" id="un"></div>
   </section>
 </main>
@@ -153,7 +153,7 @@ let D=null, done=0, total=0, lib=null, running=false, pauseUntil=0;
 function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("on"),3500)}
 async function api(p,o={}){const r=await fetch(p,{credentials:"same-origin",...o,headers:o.body&&!(o.body instanceof FormData)?{"Content-Type":"application/json"}:{},body:o.body&&!(o.body instanceof FormData)?JSON.stringify(o.body):o.body});
   if(r.status==401){location.href="/login";throw new Error("Signed out")} const j=await r.json().catch(()=>({})); if(!r.ok)throw new Error(j.detail||r.statusText); return j}
-const LQ={waiting:["mute","Waiting"],ready:["ok","Researched · ready for Studio"],sent:["info","In the Studio queue"],sent_flagged:["warn","In Studio - stuck, needs your approval"],needs_photo:["warn","Needs a photo"],review:["warn","Needs your approval"],not_found:["bad","Not found"],error:["bad","Error"],rejected:["bad","Rejected"]};
+const LQ={waiting:["mute","Waiting"],ready:["ok","Researched · ready for Studio"],sent:["info","In the Studio queue"],done:["ok","Already generated"],sent_flagged:["warn","In Studio - stuck, needs your approval"],needs_photo:["warn","Needs a photo"],review:["warn","Needs your approval"],not_found:["bad","Not found"],error:["bad","Error"],rejected:["bad","Rejected"]};
 async function load(){try{D=await api("/api/library");render()}catch(e){toast(e.message)}}
 function lqRow(x){
   const p=x.prep||{}, st=LQ[p.state||"waiting"]||["mute",p.state];

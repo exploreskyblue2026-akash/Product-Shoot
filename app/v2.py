@@ -128,10 +128,19 @@ def load_shoot_sheet(s: Session) -> dict:
 def load_items(s: Session, items: list[dict]) -> dict:
     """Queue exactly these products (from the shoot sheet or a brand queue). item: key, code, shots, note, priority."""
     added = updated = waiting = missing = 0
-    existing = {(p.data or {}).get("lib_key"): p for p in s.scalars(select(Product))
-                if (p.data or {}).get("v2") and p.stage not in ("saved", "rejected")}
+    allp = [p for p in s.scalars(select(Product)) if (p.data or {}).get("v2")]
+    existing = {(p.data or {}).get("lib_key"): p for p in allp if p.stage not in ("saved", "rejected")}
+    # Codes already generated and approved (or pushed to Shopify) never go back into the generation queue: before,
+    # a saved product's code made a second, duplicate Studio row. Regenerate on the product itself is the way to redo.
+    done = {(p.data or {}).get("lib_key") for p in allp if p.stage == "saved" or p.shopify_id
+            or ((p.data or {}).get("shopify") or {}).get("status") == "pushed"} - {None, ""}
+    done = done - set(existing)
+    skipped = []
     for n, it in enumerate(items):
         key = it.get("key")
+        if key and key in done:
+            skipped.append(it.get("code") or key)
+            continue
         lp = s.scalar(select(LibProduct).where(LibProduct.key == key)) if key else None
         from .library import refs_for, pick_primary
         if key:
@@ -175,7 +184,8 @@ def load_items(s: Session, items: list[dict]) -> dict:
         else:
             p.raw_path, p.stage, p.error = img.path, ("queue" if p.stage in ("needs_photo", "error", "queue", "") else p.stage), ""
     s.commit()
-    return {"added": added, "updated": updated, "waiting": waiting, "missing": missing, "total": len(items)}
+    return {"added": added, "updated": updated, "waiting": waiting, "missing": missing, "total": len(items),
+            "already_done": skipped}
 
 
 def _library_ready(s: Session, key: str) -> bool:

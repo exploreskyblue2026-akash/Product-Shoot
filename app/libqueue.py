@@ -351,9 +351,14 @@ def send(s: Session, keys: list[str] | None = None, items: list | None = None) -
     r = load_items(s, [{"key": it["key"], "code": it["code"], "shots": it.get("shots") or [], "note": it.get("note", ""),
                         "priority": it.get("priority", 0)} for it in pick])
     by_key = {(p.data or {}).get("lib_key"): p for p in s.scalars(select(Product)) if (p.data or {}).get("v2")}
-    sent = stuck = 0
+    sent = stuck = done = 0
+    done_codes = set(r.get("already_done") or []) if isinstance(r, dict) else set()
     for it in pick:
         p = by_key.get(it["key"])
+        if it["code"] in done_codes or it["key"] in done_codes:
+            it["prep"] = {**(it.get("prep") or {}), "state": "done", "why": "Already generated and approved"}
+            done += 1
+            continue
         if p is not None and p.stage in ("needs_photo", "error"):
             it["prep"] = {**(it.get("prep") or {}), "state": "sent_flagged", "sent_at": _now(),
                          "why": f"In the Studio queue, but stuck there: {p.error or 'not ready'}. Open it in Studio "
@@ -365,7 +370,7 @@ def send(s: Session, keys: list[str] | None = None, items: list | None = None) -
     if own:
         set_setting(s, "shoot_list", items)
     s.commit()
-    return {"sent": sent, "stuck": stuck, **({k: v for k, v in r.items() if isinstance(v, int)} if isinstance(r, dict) else {})}
+    return {"sent": sent, "stuck": stuck, "done": done, **({k: v for k, v in r.items() if isinstance(v, int)} if isinstance(r, dict) else {})}
 
 
 def reset_item(s: Session, code: str):

@@ -744,6 +744,15 @@ def test_product_memory_quality_gate_and_learning():
                 "reasons": {"label_text": "logo misspelt as TROlKA"}}
     mock.MockProvider.generate, mock.MockProvider.qc = gen, qc
     try:
+        from app.db import SessionLocal as _SL, Product as _P
+        from sqlalchemy import select
+        hidden = []
+        with _SL() as _s:                                          # earlier tests saved these codes; already-done
+            for _p in _s.scalars(select(_P)):                       # codes are skipped, so hide them while regenerating
+                if _p.stage == "saved" and (_p.data or {}).get("lib_key"):
+                    hidden.append((_p.id, _p.data["lib_key"]))
+                    _p.data = {**_p.data, "lib_key": _p.data["lib_key"] + "#hidden"}
+            _s.commit()
         c.post("/api/autopilot", json={"autopilot": True, "auto_approve": False})
         r = c.post("/api/v2/load-shoot").json()
         assert r["waiting"] == 0                                   # quality flags are advisory: nothing held back
@@ -752,6 +761,11 @@ def test_product_memory_quality_gate_and_learning():
     finally:
         mock.MockProvider.generate, mock.MockProvider.qc = og, oq
         c.post("/api/autopilot", json={"autopilot": False})
+        with _SL() as _s:
+            for pid_, key_ in hidden:
+                _p = _s.get(_P, pid_)
+                _p.data = {**_p.data, "lib_key": key_}
+            _s.commit()
     assert seen and "PRODUCT FACTS" in seen[0] and "TROIKA" in seen[0]
     watch = next(r for r in c.get("/api/library").json()["rows"] if r["code"] == "PIP25/BL" and r["in_shoot"] and r["images"])["memory"]["facts"]["watch"]
     assert any("TROlKA" in w for w in watch)
@@ -1736,6 +1750,17 @@ def test_colour_check_catches_outright_mismatch_cheaply():
     # nothing locked to check against -> never blocks
     ok, _ = planner.colour_check(solid((20, 20, 200)), {"appearance": {}})
     assert ok
+
+
+def test_already_generated_codes_never_requeue():
+    from app.db import SessionLocal, Product
+    from app import v2
+    with SessionLocal() as s:
+        s.add(Product(code="DONE-1", name="x", stage="saved", data={"v2": True, "lib_key": "DONEKEY1"}))
+        s.commit()
+        n = s.query(Product).count()
+        r = v2.load_items(s, [{"key": "DONEKEY1", "code": "DONE-1"}])
+        assert r["already_done"] == ["DONE-1"] and s.query(Product).count() == n
 
 
 def test_copy_from_research_and_reviewed_copy_wins():

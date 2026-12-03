@@ -109,25 +109,25 @@ main{max-width:1280px;margin:0 auto;padding:20px 16px 60px;display:grid;gap:16px
   <div class="cols">
     <section class="panel">
       <div class="panel-h"><h2>Brand rulebook</h2><button class="btn sm primary" id="save" type="button">Save</button></div>
-      <p class="hint" style="margin-top:0">These settings shape every image of this brand, on top of the SkyBlue house style.</p>
+      
       <div class="two" id="fields"></div>
       <div class="panel" style="margin-top:12px;padding:10px"><b>Official website</b> <span class="hint" id="web-st"></span>
-        <p class="hint" style="margin:4px 0 8px">The tool reads the site's product pages once and remembers which page shows which reference / EAN. Then the Library can fetch each product's official photos and size. Only pages that show the exact EAN or reference are used.</p>
+        
         <div class="acts"><button class="btn sm" id="web-index" type="button">Build / continue website index</button>
         <button class="btn sm danger" id="reset" type="button" title="Removes this brand's photos, catalogue pictures, analyses and unfinished queue items. Master-sheet rows stay.">Reset this brand's photos</button></div></div>
-      <div style="margin-top:12px"><div class="hint" style="margin-bottom:6px">Golden shots (max 3): the AI copies their light and mood, never their objects</div>
+      <div style="margin-top:12px">
         <div class="gold" id="gold"></div></div>
     </section>
 
     <section class="panel" style="grid-column:1/-1">
       <div class="panel-h"><h2>Shot cards · the 4 shots for this brand</h2><button class="btn sm primary" id="save-shots" type="button">Save shots</button></div>
-      <p class="hint" style="margin-top:0">Leave a card empty to use the Admin rulebook. Anything you fill here wins for this brand. The product itself is never changed.</p>
+      
       <div class="cards" id="shots"></div>
     </section>
 
     <section class="panel">
       <div class="panel-h"><h2>Brand queue</h2><span class="chip info" id="qn">0</span></div>
-      <p class="hint" style="margin-top:0">Drag products from the list below into the queue, drag to reorder, ✕ to remove. Or paste codes.</p>
+      
       <div class="row"><label class="field" style="flex:1 1 220px">Add codes (comma / new line)<textarea id="codes" rows="2" placeholder="TRV20/GY, PIP25/TI, 4024023022364"></textarea></label><button class="btn" id="add-codes" type="button">Add</button></div>
       <div class="list" id="queue" aria-label="Brand queue" style="margin-top:8px"></div>
     </section>

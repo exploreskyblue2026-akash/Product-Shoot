@@ -2,7 +2,14 @@
 import os
 from pathlib import Path
 
-APP_VERSION = ("5.11.6 (Hero rewritten: the exact real product in a setting that resonates with what it is (not an empty "
+APP_VERSION = ("5.12.0 (Already generated codes never re-enter the queue: a code whose product is approved/saved or pushed to "
+               "Shopify is skipped by every way into Studio (Library push, typed codes, shoot sheet) and reported as 'Already "
+               "generated'; Regenerate on the product is the way to redo it. Typed codes in Studio pull ready codes from the "
+               "Library's research. Explanatory text removed or shortened across all pages. Faster: the Studio refresh made one "
+               "database query per shoot-sheet code (144+ per refresh) - now one; the Library page loads only the products it "
+               "shows instead of the whole master sheet; responses are gzip-compressed; Studio polls every 4s and re-fetches the "
+               "open product only when it changed.)\n"
+               "5.11.6 (Hero rewritten: the exact real product in a setting that resonates with what it is (not an empty "
                "backdrop), the shoot's signature props reused from the other shots around it, soft diffused light only - no "
                "sharp shadows or harsh highlights - and the product itself never changed. Soft light is now also in every "
                "shot's prompt.)\n"

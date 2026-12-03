@@ -10,7 +10,7 @@ import zipfile
 from difflib import get_close_matches
 
 from PIL import Image
-from sqlalchemy import select, delete
+from sqlalchemy import select, delete, func
 from sqlalchemy.orm import Session
 
 from .connectors import storage
@@ -658,15 +658,36 @@ def pending(s: Session, limit: int = 50) -> list[LibImage]:
 
 
 # ------------------------------------------------------------------ report
+def _kit_from(imgs: list) -> dict:
+    """kit_status() worked out from images already loaded (no query per row)."""
+    imgs = [i for i in imgs if i.dup_of is None and i.cut_status != "skip"]
+    real = {(i.meta or {}).get("angle") for i in imgs if i.source != "kit"}
+    kit = [i for i in imgs if i.source == "kit"]
+    have = real | {(i.meta or {}).get("angle") for i in kit if (i.meta or {}).get("kit") == "approved"}
+    return {"missing": [a for a in KIT_ANGLES if a not in have],
+            "pending": [i.id for i in kit if (i.meta or {}).get("kit") == "pending"],
+            "real_angles": sorted(a for a in real if a)}
+
+
 def report(s: Session) -> dict:
-    prods = {p.key: p for p in s.scalars(select(LibProduct))}
     imgs = list(s.scalars(select(LibImage).where(LibImage.source != "marker")))
     by = {}
     for i in imgs:
         by.setdefault(i.key, []).append(i)
     shoot = get_setting(s, "shoot_list", []) or []
+    shoot_by = {}
+    for i in shoot:
+        if i.get("key"):
+            shoot_by.setdefault(i["key"], i)
     cut = cutouts_on(s)
-    keys = [i["key"] for i in shoot if i.get("key")] + sorted(k for k in by if k and k not in {i.get("key") for i in shoot})
+    keys = [i["key"] for i in shoot if i.get("key")] + sorted(k for k in by if k and k not in shoot_by)
+    # only the products shown (not the whole master sheet, which can be thousands of rows with their JSON)
+    prods = {}
+    kl = list(dict.fromkeys(keys))
+    for n in range(0, len(kl), 500):
+        for p in s.scalars(select(LibProduct).where(LibProduct.key.in_(kl[n:n + 500]))):
+            prods[p.key] = p
+    total_products = s.scalar(select(func.count()).select_from(LibProduct)) or 0
     rows = []
     for item in shoot:
         if not item.get("key"):
@@ -678,7 +699,7 @@ def report(s: Session) -> dict:
         p, lst = prods.get(k), by.get(k, [])
         live = [i for i in lst if i.dup_of is None]
         prim = next((i for i in live if i.primary), None)
-        sh = next((i for i in shoot if i.get("key") == k), None)
+        sh = shoot_by.get(k)
         if not live:
             status, notes = "needs_photo", "No photo found: add one to Raw input named with the product id"
         elif not cut and prim and prim.cut_status != "skip" and (prim.meta or {}).get("flags") and not (prim.meta or {}).get("override"):
@@ -705,12 +726,12 @@ def report(s: Session) -> dict:
                      "all": [_img(i) for i in live if not (i.meta or {}).get("discarded")],
                      "discarded": [_img(i) for i in live if (i.meta or {}).get("discarded")], "memory": mem,
                      "plan": ((p.data or {}).get("plan") if p else None),
-                     "kit": kit_status(s, k) if live else {"missing": [], "pending": [], "real_angles": []}})
+                     "kit": _kit_from(lst) if live else {"missing": [], "pending": [], "real_angles": []}})
     unmatched = [_img(i) for i in by.get("", []) if i.dup_of is None]
     counts = {}
     for r in rows:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
-    return {"rows": rows, "unmatched": unmatched, "counts": counts, "products": len(prods),
+    return {"rows": rows, "unmatched": unmatched, "counts": counts, "products": total_products,
             "images": len([i for i in imgs if i.dup_of is None]), "shoot": len(shoot), "cutouts": cut}
 
 

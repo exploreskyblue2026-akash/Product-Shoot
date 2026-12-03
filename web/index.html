@@ -158,7 +158,7 @@ body{margin:0}[hidden]{display:none!important}
       <div class="sec-h"><h2 id="v2-h"><span class="step-n">1</span>Shoot sheet</h2><a class="btn sm" href="/library">Open Library</a></div>
       <p class="hint" style="margin:0" id="v2-sum">—</p>
       <button class="btn primary" type="button" id="v2-load" style="width:100%">Load shoot sheet into queue</button>
-      <p class="hint" style="margin:0">Drag products in the queue to change their order. The moment a shoot-sheet code has a usable photo in the Library, it's added to this queue on its own — you only need this button to pull in codes that were already ready before you opened this page. The AI gets each product's best Library photos (up to 3 angles). Drive folders are not watched in this mode.</p>
+      
       <label class="field" style="margin-top:8px">Or queue just these codes (one per line)<textarea id="v2-codes" rows="3" placeholder="081264FRS&#10;BBG64/GY"></textarea></label>
       <button class="btn primary" type="button" id="v2-codes-add" style="width:100%">Add these codes to queue</button>
     </section>
@@ -202,7 +202,7 @@ body{margin:0}[hidden]{display:none!important}
 
     <section class="sec" aria-labelledby="out-h">
       <div class="sec-h"><h2 id="out-h"><span class="step-n">4</span>Saved output</h2><button class="btn sm" type="button" id="copy-path">Where saved?</button></div>
-      <p class="hint" style="margin:0">Approved shots: Drive output folder + /final</p>
+      
       <div class="list scroll" id="saved"></div>
     </section>
 
@@ -230,7 +230,7 @@ body{margin:0}[hidden]{display:none!important}
       <button class="btn sm" type="button" data-rg="2">2 · Lifestyle</button>
       <button class="btn sm" type="button" data-rg="3">3 · Use case</button>
       <button class="btn sm" type="button" data-rg="4">4 · Detail</button>
-      <span class="hint">Uses the "Adjust note" below if you write one.</span>
+      
     </div>
 
     <div class="decide">
@@ -263,8 +263,12 @@ async function api(path,opt={}){const r=await fetch(path,{credentials:"same-orig
   if(r.status===401){location.href="/login";throw new Error("signin")}
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||"Request failed");return j}
 
-async function refresh(){try{S=await api("/api/state");if(!cur){const f=S.queue.find(q=>q.stage!="needs_photo")||S.saved[0];cur=f?f.id:null}
-  if(cur){P=await api("/api/products/"+cur).catch(()=>null);if(!P)cur=null}renderLeft();renderStage()}catch(e){if(e.message!=="signin")console.warn(e)}}
+let lastSig="",tick=0;
+async function refresh(f){const force=f!==false;try{S=await api("/api/state");if(!cur){const f=S.queue.find(q=>q.stage!="needs_photo")||S.saved[0];cur=f?f.id:null}
+  const b=[...S.queue,...S.saved].find(q=>q.id==cur),sig=JSON.stringify(b||{});tick++;
+  // the open product's full detail (photos, prompts, QC) is re-fetched only when it changed, not on every poll
+  if(cur&&(force||sig!==lastSig||!P||P.id!=cur||tick%6==0)){P=await api("/api/products/"+cur).catch(()=>null);if(!P)cur=null;lastSig=sig}
+  renderLeft();renderStage()}catch(e){if(e.message!=="signin")console.warn(e)}}
 
 function renderLeft(){
   const v2=S.pipeline_mode=="v2";document.querySelectorAll(".mode [data-mode]").forEach(b=>b.setAttribute("aria-checked",b.dataset.mode==S.pipeline_mode));
@@ -356,7 +360,8 @@ $("#v2-codes-add").addEventListener("click",async()=>{const v=$("#v2-codes").val
     // A code with no researched photo yet is never added here half-built any more - it's sent to the Library's own
     // queue instead, so it gets photos + analysis from the one research agent first, same as every other code.
     const bits=[];
-    if(r.total)bits.push(`${r.total} added to this queue`);
+    const dn=(r.already_done||[]).length;if(r.total-dn>0)bits.push(`${r.total-dn} added from research`);
+    if(dn)bits.push(`${dn} already generated, skipped (${r.already_done.join(", ")})`);
     if(r.sent_to_library&&r.sent_to_library.length)bits.push(`${r.sent_to_library.length} sent to the Library for research first (${r.sent_to_library.join(", ")}) - they'll appear here once ready`);
     if(r.not_found&&r.not_found.length)bits.push(`not found: ${r.not_found.join(", ")}`);
     toast(bits.join(". ")||"Nothing to queue");await refresh()}catch(e){toast(e.message)}});
@@ -386,7 +391,7 @@ $("#add-form").addEventListener("submit",async e=>{e.preventDefault();const link
     $("#in-link").value="";picked=[];$("#picked").textContent="Name photos CODE_angle.jpg";refresh()}catch(err){toast(err.message)}finally{btn.disabled=false}});
 $("#copy-path").addEventListener("click",()=>{const p="Saved in storage /final/{code}/ and your Drive output folder";toast(p)});
 $("#logout").addEventListener("click",async()=>{await api("/api/logout",{method:"POST"});location.href="/login"});
-refresh();setInterval(()=>{if(!document.hidden)refresh()},2500);
+refresh();setInterval(()=>{if(!document.hidden)refresh(false)},4000);
 })();
 </script>
 </body>
