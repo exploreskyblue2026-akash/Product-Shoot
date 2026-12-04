@@ -111,7 +111,7 @@ main{max-width:1280px;margin:0 auto;padding:20px 16px 60px;display:grid;gap:16px
         <div class="lib-list-scroll"><table class="lq"><thead><tr><th>Code</th><th></th></tr></thead><tbody id="in"></tbody></table></div>
       </div>
       <div class="lib-col-out">
-        <h3 style="margin:0 0 4px;font-size:14px;display:flex;align-items:center;gap:10px">Researched <span class="chip mute" id="lq-n">0</span><button class="btn sm primary" id="lq-sendnow" type="button" style="margin-left:auto">Push ready codes to Studio →</button></h3>
+        <h3 style="margin:0 0 4px;font-size:14px;display:flex;align-items:center;gap:10px">Researched <span class="chip mute" id="lq-n">0</span><button class="btn sm" id="lq-retryall" type="button" style="margin-left:auto">↻ Retry all stuck</button><button class="btn sm primary" id="lq-sendnow" type="button">Push ready codes to Studio →</button></h3>
         <div class="lib-list-scroll" style="overflow-x:auto"><table class="lq"><thead><tr><th>Code</th><th>Brand</th><th>Found by</th><th>Photos</th><th>Status</th><th></th></tr></thead><tbody id="lq"></tbody></table></div>
       </div>
     </div>
@@ -276,6 +276,10 @@ async function kick(){if(running||!$("#auto").checked||Date.now()<pauseUntil)ret
   }finally{running=false}}
 $("#auto").onchange=()=>{pauseUntil=0;kick()};
 await load(); kick(); setInterval(()=>{if(!running)kick()},15000);
+
+$("#lq-retryall").onclick=async()=>{const codes=(D.lqueue||[]).filter(x=>["needs_photo","not_found","error"].includes((x.prep||{}).state)).map(x=>x.code);
+  if(!codes.length){toast("Nothing stuck");return}
+  try{await api("/api/library/queue/retry",{method:"POST",body:{text:codes.join("\n")}});toast(`Retrying ${codes.length} code(s)…`);poll()}catch(x){toast(x.message)}};
 </script>
 </body>
 </html>
