@@ -2,7 +2,10 @@
 import os
 from pathlib import Path
 
-APP_VERSION = ("5.12.1 (Already-generated codes are removed from the queue: rows whose code is already approved or pushed to "
+APP_VERSION = ("5.12.2 (Recover approved products from Drive: Admin -> Repositories -> 'Recover approved products from Drive' "
+               "rebuilds every already-generated code as a Saved product with its four shots, from the Studio Backups folder "
+               "or the Saved-output folder, without the old database. Database ready to run as a file on a Render disk.)\n"
+               "5.12.1 (Already-generated codes are removed from the queue: rows whose code is already approved or pushed to "
                "Shopify (duplicates made before 5.12.0) are cleared automatically once a minute, and a new '↻ Refresh queue' "
                "button in Studio does it on demand and reloads the queue.)\n"
                "5.12.0 (Already generated codes never re-enter the queue: a code whose product is approved/saved or pushed to "

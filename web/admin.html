@@ -145,6 +145,9 @@ pre.prompt{margin:0;font-family:var(--f-mono);font-size:12px;line-height:1.55;wh
 
     <!-- REPOS -->
     <section data-panel="repos" class="content" hidden>
+      <div class="panel" style="margin-bottom:16px"><div class="panel-h"><h2>Recover approved products from Drive</h2></div>
+        <div class="row" style="display:flex;gap:8px"><input id="rec-link" placeholder="Drive folder link (Studio Backups / Saved output)" style="flex:1">
+        <button class="btn primary" type="button" id="rec-go">Recover</button></div><div id="rec-out" class="hint"></div></div>
       <div class="toolbar" style="justify-content:space-between;align-items:center"><h2 class="big">Repositories</h2><button class="btn primary" type="button" id="repo-add-btn" aria-expanded="false">+ Add repository</button></div>
       <form class="panel" id="repo-form" hidden>
         <div class="panel-h"><h2>New repository</h2></div>
@@ -283,6 +286,9 @@ loaders.log=run(async()=>{const a=await api("/api/admin/activity");$("#log").inn
 run(async()=>{const me=await api("/api/me");$("#who").textContent=me.email+" · "+me.role})();
 loaders.rules();
 })();
+
+document.getElementById("rec-go").onclick=async()=>{const b=document.getElementById("rec-go"),o=document.getElementById("rec-out"),l=document.getElementById("rec-link").value.trim();if(!l)return;b.disabled=true;o.textContent="Reading Drive and downloading approved shots… this can take a few minutes";
+try{const r=await fetch("/api/admin/recover-from-drive",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({link:l})});const j=await r.json();if(!r.ok)throw new Error(j.detail||r.status);o.textContent=`Recovered ${j.added.length} product(s) of ${j.found} found`+(j.skipped.length?`; ${j.skipped.length} were already here`:"")}catch(e){o.textContent=e.message}finally{b.disabled=false}};
 </script>
 </body>
 </html>

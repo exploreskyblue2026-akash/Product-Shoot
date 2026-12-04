@@ -1170,6 +1170,21 @@ def v2_refresh_queue(u=Depends(need("editor"))):
     return {"ok": True, "removed": gone}
 
 
+class RecoverIn(BaseModel):
+    link: str
+
+
+@app.post("/api/admin/recover-from-drive")
+def recover_from_drive(body: RecoverIn, u=Depends(need("admin"))):
+    """Rebuild already-generated products from the Drive backup / saved-output folder (no old database needed)."""
+    from . import recover
+    with SessionLocal() as s:
+        try:
+            return {"ok": True, **recover.import_from_drive(s, body.link)}
+        except Exception as e:
+            raise HTTPException(400, f"Couldn't read that Drive folder: {str(e)[:200]}")
+
+
 class MoveIn(BaseModel):
     to: str = "up"          # up | down | top | bottom
 

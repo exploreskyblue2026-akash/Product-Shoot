@@ -1796,3 +1796,21 @@ def test_copy_from_research_and_reviewed_copy_wins():
         s.commit()
         assert shopq.info_for(s, p)["title"] == "My title"
         assert shopq.description_for(s, p) == "<p>Mine</p>"
+
+
+def test_recover_from_drive_rebuilds_saved_products(monkeypatch):
+    from app.connectors import google
+    from app import recover
+    from app.db import SessionLocal, Product
+    monkeypatch.setattr(google, "list_images", lambda fid, recursive=True: [
+        {"id": "a", "name": "final__REC77__'REC77_standard_1-hero.jpg", "folder": ""},
+        {"id": "b", "name": "final__REC77__'REC77_standard_2-lifestyle.jpg", "folder": ""},
+        {"id": "c", "name": "REC88_standard_1-hero.jpg", "folder": "REC88"},
+        {"id": "d", "name": "shots__REC77__1-hero-a2.jpg", "folder": ""}])
+    monkeypatch.setattr(google, "download", lambda fid: b"\xff\xd8img")
+    with SessionLocal() as s:
+        r = recover.import_from_drive(s, "https://drive.google.com/drive/folders/X")
+        assert sorted(r["added"]) == ["REC77", "REC88"]
+        p = s.query(Product).filter_by(code="REC77").one()
+        assert p.stage == "saved" and [sh.kind for sh in p.shots] == ["hero", "lifestyle"]
+        assert recover.import_from_drive(s, "x")["skipped"] == ["REC77", "REC88"]
