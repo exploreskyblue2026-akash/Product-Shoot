@@ -95,9 +95,10 @@ def import_master(s: Session, data: bytes, filename: str = "master.xlsx") -> dic
             else:
                 updated += 1
             is_new = p.id is None
-            p.product_id = (pid or p.product_id)[:80]
-            p.item_code = (item or p.item_code)[:40]
-            p.ean = (ean or p.ean)[:40]
+            # a brand-new row has None here until it's flushed (column defaults apply on insert), so fall back to ""
+            p.product_id = (pid or p.product_id or "")[:80]
+            p.item_code = (item or p.item_code or "")[:40]
+            p.ean = (ean or p.ean or "")[:40]
             extra = {}
             for ci, h in enumerate(head):
                 hl = str(h or "").strip().lower()
