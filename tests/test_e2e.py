@@ -1814,3 +1814,44 @@ def test_recover_from_drive_rebuilds_saved_products(monkeypatch):
         p = s.query(Product).filter_by(code="REC77").one()
         assert p.stage == "saved" and [sh.kind for sh in p.shots] == ["hero", "lifestyle"]
         assert recover.import_from_drive(s, "x")["skipped"] == ["REC77", "REC88"]
+
+
+def test_dbsync_backup_and_restore_roundtrip(monkeypatch, tmp_path):
+    import sqlite3
+    from app.connectors import dbsync
+    from app import config
+    store = {}
+
+    class Req:
+        def __init__(self, fn): self.fn = fn
+        def execute(self): return self.fn()
+
+    class Files:
+        def list(self, **k): return Req(lambda: {"files": [{"id": "F"}] if "F" in store else []})
+        def create(self, body, media_body, **k):
+            store["F"] = media_body._fd.getvalue(); return Req(lambda: {"id": "F"})
+        def update(self, fileId, media_body, **k):
+            store["F"] = media_body._fd.getvalue(); return Req(lambda: {})
+        def get_media(self, fileId, **k): return ("media", fileId)
+
+    class Svc:
+        def files(self): return Files()
+
+    class DL:
+        def __init__(self, buf, req): self.buf = buf
+        def next_chunk(self):
+            self.buf.write(store["F"]); return None, True
+
+    db = tmp_path / "t.db"
+    sqlite3.connect(db).executescript("create table x(v); insert into x values (42);")
+    monkeypatch.setattr(config, "DATABASE_URL", f"sqlite:///{db}")
+    monkeypatch.setenv("DB_BACKUP_FOLDER_ID", "folder")
+    monkeypatch.setenv("GOOGLE_SERVICE_ACCOUNT_JSON", "{}")
+    monkeypatch.setattr(dbsync, "_drive", lambda: Svc())
+    import googleapiclient.http as gh
+    monkeypatch.setattr(gh, "MediaIoBaseDownload", DL)
+    dbsync._state.update(file_id="", blocked=False, last_sig=None)
+    assert dbsync.backup(force=True) and "F" in store
+    db.unlink()
+    assert dbsync.restore_on_boot() == "restored"
+    assert sqlite3.connect(db).execute("select v from x").fetchone()[0] == 42

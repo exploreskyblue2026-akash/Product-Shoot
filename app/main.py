@@ -63,6 +63,8 @@ def _adopt_shoot_rules_v4(s):
 
 @asynccontextmanager
 async def lifespan(_app):
+    from .connectors import dbsync
+    dbsync.restore_on_boot()                        # free plan: the database file lives on Drive
     init_db()
     with SessionLocal() as s:
         seed(s, config.OWNER_EMAIL.lower(), hash_pw(config.OWNER_PASSWORD))
@@ -73,7 +75,10 @@ async def lifespan(_app):
         from .connectors import mirror
         threading.Thread(target=mirror.sweep_forever, daemon=True, name="mirror-sweep").start()
         threading.Thread(target=_keep_awake, daemon=True, name="keep-awake").start()
+    import threading as _th
+    _th.Thread(target=dbsync.loop_forever, daemon=True, name="db-backup").start()
     yield
+    dbsync.backup(force=True)                       # last copy on shutdown / redeploy
 
 
 app = FastAPI(title="Skyblue Product Studio", docs_url="/api/docs", lifespan=lifespan)
@@ -141,9 +146,12 @@ def files(rel: str, u=Depends(need("viewer"))):
 @app.get("/api/health")
 def health():
     from .connectors import mirror
-    db = "postgres (permanent)" if config.DATABASE_URL.startswith("postgresql") else "sqlite (wiped on redeploy)"
+    from .connectors import dbsync as _ds
+    db = ("postgres (permanent)" if config.DATABASE_URL.startswith("postgresql")
+          else "sqlite, backed up to Drive" if _ds.enabled() else "sqlite (wiped on redeploy)")
     return {"ok": True, "version": config.APP_VERSION, "provider": config.PROVIDER, "worker": config.RUN_WORKER,
             "database": db, "mirror_pending": mirror.pending(), "idle": config.idle(),
+            "db_backup": __import__("app.connectors.dbsync", fromlist=["status"]).status(),
             "vision_model": config.model_name(config.MODEL_VISION)}
 
 

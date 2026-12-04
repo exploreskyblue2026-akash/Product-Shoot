@@ -2,7 +2,11 @@
 import os
 from pathlib import Path
 
-APP_VERSION = ("5.12.2 (Recover approved products from Drive: Admin -> Repositories -> 'Recover approved products from Drive' "
+APP_VERSION = ("5.13.0 (Database on Google Drive: with DB_BACKUP_FOLDER_ID and GOOGLE_SERVICE_ACCOUNT_JSON set on Render, the "
+               "SQLite database is downloaded from the shared drive on every start and uploaded back every 90s when it "
+               "changed and on shutdown, so the tool runs fully on Render's free plan with no Neon and no disk. If the "
+               "restore fails, uploads stay off so a good backup is never overwritten.)\n"
+               "5.12.2 (Recover approved products from Drive: Admin -> Repositories -> 'Recover approved products from Drive' "
                "rebuilds every already-generated code as a Saved product with its four shots, from the Studio Backups folder "
                "or the Saved-output folder, without the old database. Database ready to run as a file on a Render disk.)\n"
                "5.12.1 (Already-generated codes are removed from the queue: rows whose code is already approved or pushed to "
