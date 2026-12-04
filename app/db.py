@@ -5,8 +5,21 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship,
 
 from .config import DATABASE_URL
 
+_SQLITE = DATABASE_URL.startswith("sqlite")
 engine = create_engine(DATABASE_URL, pool_pre_ping=True,
-                       connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {})
+                       connect_args={"check_same_thread": False, "timeout": 30} if _SQLITE else {})
+if _SQLITE:
+    # The database lives on the service's own disk (no Neon): WAL lets the web pages read while the worker writes,
+    # and busy_timeout waits instead of failing with "database is locked".
+    from sqlalchemy import event
+
+    @event.listens_for(engine, "connect")
+    def _sqlite_pragmas(conn, _):
+        cur = conn.cursor()
+        cur.execute("PRAGMA journal_mode=WAL")
+        cur.execute("PRAGMA synchronous=NORMAL")
+        cur.execute("PRAGMA busy_timeout=30000")
+        cur.close()
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 
