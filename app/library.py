@@ -19,7 +19,7 @@ from .db import LibImage, LibProduct, get_setting, set_setting, log
 
 IMG_EXT = (".jpg", ".jpeg", ".png", ".webp")
 LOW_RES = 800            # long side below this = flagged "low resolution"
-SKIP_FOLDERS = ("final output", "cutouts library", "product library")
+SKIP_FOLDERS = ("final output", "cutouts library", "product library", "studio data", "studio backups")  # tool's own folders
 
 
 def norm(code) -> str:

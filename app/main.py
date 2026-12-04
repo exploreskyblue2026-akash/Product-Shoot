@@ -832,6 +832,8 @@ def _bg(name: str, fn):
                 r = fn(s)
             _lib_job["msg"] = f"{name}: done · {r}"
         except Exception as e:
+            import traceback
+            traceback.print_exc()                        # the full trace in Render's logs, not just the message
             _lib_job["error"] = f"{name} failed: {str(e)[:300]}"
         finally:
             _lib_job["running"] = False
