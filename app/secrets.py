@@ -19,15 +19,23 @@ def set_secret(name: str, value: str):
         s.commit()
 
 
+def _clean(name: str, v: str) -> str:
+    v = (v or "").strip().strip('"').strip("'").strip()
+    if name.endswith(("_KEY", "_TOKEN", "_SECRET", "_ID")):          # pasted keys: no "Bearer ", no spaces/new lines
+        v = "".join(v.removeprefix("Bearer ").removeprefix("bearer ").split())
+    return v
+
+
 def get_secret(name: str) -> str:
-    if os.environ.get(name):
-        return os.environ[name]
+    v = _clean(name, os.environ.get(name, ""))
+    if v:
+        return v                                  # a blank / whitespace-only env var no longer hides the saved key
     with SessionLocal() as s:
         token = (get_setting(s, "secrets", {}) or {}).get(name)
     if not token:
         return ""
     try:
-        return _f.decrypt(token.encode()).decode()
+        return _clean(name, _f.decrypt(token.encode()).decode())
     except InvalidToken:
         return ""
 
