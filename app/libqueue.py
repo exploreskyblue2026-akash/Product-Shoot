@@ -42,7 +42,7 @@ def _now() -> str:
 def add_codes(s: Session, text: str, replace: bool = False) -> dict:
     """Paste or sheet: one code per line (or comma separated). Appends to the Library queue."""
     from .library import _index, resolve
-    codes = [c.strip() for c in re.split(r"[\n,;\t]+", text or "") if c.strip()]
+    codes = [c.strip().lstrip("'").strip() for c in re.split(r"[\n,;\t]+", text or "") if c.strip()]
     items = [] if replace else list(get_setting(s, "shoot_list", []) or [])
     have = {i["code"] for i in items}
     idx, added = _index(s), 0
@@ -183,7 +183,7 @@ def _prep_one(s: Session, it: dict, n_it: int, total: int, deadline: float, use_
     prep["website_photos"] = sum(1 for i in photos if i.source == "website")
     prep["store_photos"] = sum(1 for i in photos if i.source == "store")
     if not photos:
-        prep.update(state="needs_photo", why="No photo on the website or in Raw input for this code")
+        prep.update(state="needs_photo", why=f"Store: {prep.get('store') or 'not checked'} · Website: {prep.get('web') or 'not checked'}")
         it["prep"] = prep
         return it
     # 2b photo quality gate: a photo existing isn't enough - Studio's own readiness check also requires the chosen

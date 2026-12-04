@@ -232,8 +232,19 @@ def store_product(barcode: str = "", skus: list[str] | None = None) -> dict | No
     q_img = """query($q:String!){ productVariants(first:2, query:$q){ nodes{ id sku barcode product{ id title handle
         descriptionHtml onlineStoreUrl media(first:30){ nodes{ ... on MediaImage{ id alt image{ url width height } } } } } } } }"""
     tries = ([f"barcode:{barcode}"] if barcode else []) + [f'sku:"{x}"' for x in (skus or []) if x]
+    # SkyBlue store SKUs often carry the item code at the end (TROIKA_POUCH_BCO64/GY_75573): a plain search on the
+    # code, keeping only a variant whose SKU / barcode really ends with it
+    clean = [str(x).strip().lstrip("'") for x in (skus or []) if x]
+    tries += [f"__loose__{x}" for x in clean if re.fullmatch(r"[A-Za-z0-9/-]{4,}", x)]
     for q in tries:
-        nodes = _call(q_img, {"q": q})["productVariants"]["nodes"]
+        if q.startswith("__loose__"):
+            code = q[9:]
+            nodes = [n for n in _call(q_img.replace("first:2", "first:10"), {"q": code})["productVariants"]["nodes"]
+                     if re.search(r"(^|[_\-/ ])" + re.escape(code.upper()) + r"$", (n.get("sku") or "").upper())
+                     or (n.get("barcode") or "") == code]
+            q = f'sku:"{code}"'
+        else:
+            nodes = _call(q_img, {"q": q})["productVariants"]["nodes"]
         if not nodes:
             continue
         p = nodes[0]["product"]

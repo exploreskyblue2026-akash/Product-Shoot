@@ -75,7 +75,7 @@ def import_master(s: Session, data: bytes, filename: str = "master.xlsx") -> dic
         tabs.append(ws.title)
         for r in rows:
             raw_pid = _cell(r, m.get("product_id"))
-            pid = str(int(raw_pid)) if isinstance(raw_pid, float) and raw_pid.is_integer() else str(raw_pid).strip()
+            pid = str(int(raw_pid)) if isinstance(raw_pid, float) and raw_pid.is_integer() else str(raw_pid).strip().lstrip("'").strip()
             item = norm(_cell(r, m.get("item_code")))
             key = (norm(pid) or item)[:80]
             if not key:
