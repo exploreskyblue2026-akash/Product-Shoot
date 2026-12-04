@@ -125,6 +125,22 @@ def load_shoot_sheet(s: Session) -> dict:
     return r
 
 
+def done_index(s: Session) -> tuple[set, set]:
+    """Codes already generated and approved/saved (or pushed to Shopify), incl. products recovered from Drive:
+    (library keys, normalised codes). The main agent checks this before researching a code."""
+    from .library import norm
+    keys, codes = set(), set()
+    for p in s.scalars(select(Product)):
+        d = p.data or {}
+        if p.stage == "saved" or p.shopify_id or (d.get("shopify") or {}).get("status") == "pushed":
+            if d.get("lib_key"):
+                keys.add(d["lib_key"])
+            if p.code:
+                codes.add(norm(p.code))
+    codes.discard("")
+    return keys, codes
+
+
 def load_items(s: Session, items: list[dict]) -> dict:
     """Queue exactly these products (from the shoot sheet or a brand queue). item: key, code, shots, note, priority."""
     added = updated = waiting = missing = 0

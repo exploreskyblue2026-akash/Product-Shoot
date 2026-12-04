@@ -44,7 +44,10 @@ def _now() -> str:
 
 def add_codes(s: Session, text: str, replace: bool = False) -> dict:
     """Paste or sheet: one code per line (or comma separated). Appends to the Library queue."""
-    from .library import _index, resolve
+    from .library import _index, resolve, norm
+    from .v2 import done_index
+    dkeys, dcodes = done_index(s)
+    skipped = 0
     codes = [c.strip().lstrip("'").strip() for c in re.split(r"[\n,;\t]+", text or "") if c.strip()]
     items = [] if replace else list(get_setting(s, "shoot_list", []) or [])
     have = {i["code"] for i in items}
@@ -54,14 +57,18 @@ def add_codes(s: Session, text: str, replace: bool = False) -> dict:
         if c in have:
             continue
         p, how = resolve(c, idx)
-        items.append({"code": c, "key": p.key if p else "", "match": how or "not in master sheet", "shots": [],
-                      "priority": base + n + 1, "note": "", "prep": {"state": "waiting"}})
+        k = p.key if p else ""
+        st = ({"state": "done", "why": "Already generated and approved - not researched again"}
+              if (k and k in dkeys) or norm(c) in dcodes else {"state": "waiting"})
+        skipped += st["state"] == "done"
+        items.append({"code": c, "key": k, "match": how or "not in master sheet", "shots": [],
+                      "priority": base + n + 1, "note": "", "prep": st})
         have.add(c)
         added += 1
     set_setting(s, "shoot_list", items)
-    log(s, "library", f"Library queue: {added} code(s) added")
+    log(s, "library", f"Library queue: {added} code(s) added, {skipped} already generated (skipped)")
     s.commit()
-    return {"added": added, "total": len(items)}
+    return {"added": added, "total": len(items), "already_done": skipped}
 
 
 def _brands_with_site(s: Session) -> list[tuple[str, dict]]:
@@ -121,6 +128,13 @@ def _prep_one(s: Session, it: dict, n_it: int, total: int, deadline: float, use_
     prep = dict(it.get("prep") or {})
     prep["at"] = _now()
     _say(f"{n_it}/{total} · {it['code']}")
+    # 0 quick filter on the code itself, before any lookup
+    from .v2 import done_index as _di
+    from .library import norm as _n0
+    if _n0(it["code"]) in _di(s)[1]:
+        prep.update(state="done", why="Already generated and approved - not researched again")
+        it["prep"] = prep
+        return it
     # 1 identify
     if not it.get("key"):
         p, how = resolve(it["code"], _index(s))
@@ -140,6 +154,14 @@ def _prep_one(s: Session, it: dict, n_it: int, total: int, deadline: float, use_
                                                 if short else "Not in the master sheet and not found on any brand website"))
             it["prep"] = prep
             return it
+    # 1b already generated and approved/saved? then no research at all (no photos, no paid analysis)
+    from .v2 import done_index
+    from .library import norm as _norm
+    dkeys, dcodes = done_index(s)
+    if it["key"] in dkeys or _norm(it["code"]) in dcodes:
+        prep.update(state="done", why="Already generated and approved - not researched again")
+        it["prep"] = prep
+        return it
     lp = s.scalar(select(LibProduct).where(LibProduct.key == it["key"]))
     bkey, b = _brand_of(s, lp)
     prep["brand"] = b.get("brand_name") or lp.brand or bkey
@@ -304,7 +326,7 @@ def prepare(s: Session, minutes: int = 25, stop=None) -> str:
     use_web = get_setting(s, "use_websites", True)
     auto_send = get_setting(s, "auto_send_studio", False)
     todo = [(n, it) for n, it in enumerate(items, 1)
-            if (it.get("prep") or {}).get("state") not in ("ready", "sent", "sent_flagged", "not_found", "rejected")]
+            if (it.get("prep") or {}).get("state") not in ("ready", "sent", "sent_flagged", "not_found", "rejected", "done")]
     total, done = len(items), 0
     for n, it in todo:
         if time.time() > deadline or (stop and stop()) or STOP["on"]:
