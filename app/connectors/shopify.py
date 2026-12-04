@@ -9,7 +9,15 @@ from ..secrets import get_secret
 
 
 def _store() -> str:
-    return (get_secret("SHOPIFY_STORE") or SHOPIFY_STORE or "").replace("https://", "").strip("/")
+    v = (get_secret("SHOPIFY_STORE") or SHOPIFY_STORE or "").strip().lower()
+    m = re.search(r"([a-z0-9][a-z0-9-]*)\.myshopify\.com", v)
+    if m:
+        return f"{m.group(1)}.myshopify.com"
+    m = re.search(r"admin\.shopify\.com/store/([a-z0-9-]+)", v)     # pasted admin link
+    if m:
+        return f"{m.group(1)}.myshopify.com"
+    v = re.sub(r"^https?://", "", v).split("/")[0].strip()
+    return f"{v}.myshopify.com" if v and "." not in v else v
 
 
 _tok: dict = {}

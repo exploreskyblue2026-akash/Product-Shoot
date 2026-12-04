@@ -32,6 +32,11 @@ def norm(x) -> str:
 def _get(url: str, client: httpx.Client) -> str:
     r = client.get(url, headers=UA, timeout=30, follow_redirects=True)
     r.raise_for_status()
+    body = r.content
+    if body[:2] == b"\x1f\x8b":                     # .xml.gz sitemaps (Milan and many shops) are gzip files
+        import gzip
+        body = gzip.decompress(body)
+        return body.decode("utf-8", "replace")
     return r.text
 
 
@@ -127,7 +132,10 @@ def sitemap_urls(site: str, client: httpx.Client, locale: str = "", cap: int = 6
             continue
         locs = re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", xml)
         if "<sitemapindex" in xml:
-            todo += [l for l in locs if not locale or locale.strip("/") in l or "product" in l.lower()][:60]
+            kids = [l for l in locs if not locale or locale.strip("/") in l or "product" in l.lower()]
+            prod = [l for l in kids if "product" in l.lower()]
+            pref = [l for l in prod if re.search(r"[_/-](en)[_/.-]", l)] or prod      # product sitemaps first, English first
+            todo += (pref + [l for l in kids if l not in pref])[:60]
         else:
             urls += [l for l in locs if urlparse(l).netloc.endswith(host.replace("www.", "")) and (not locale or locale in l)
                      and not re.search(r"\.(jpe?g|png|webp|pdf)$", l, re.I)]

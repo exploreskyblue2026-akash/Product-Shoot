@@ -1097,6 +1097,8 @@ def web_index(s: Session, brand_key: str, budget: int = 250, stop=None) -> dict:
         raise ValueError("Add the brand's website on its Brands page first")
     if not site.startswith("http"):
         site = "https://" + site
+    from urllib.parse import urlparse as _up
+    site = f"https://{_up(site).netloc}"              # just the domain: a pasted link may carry ?srsltid=... tracking
     idx = website.crawl(site, get_setting(s, f"webindex:{brand_key}", {}) or {}, (row.data or {}).get("web_locale", ""),
                         budget=budget, stop=stop)
     set_setting(s, f"webindex:{brand_key}", idx)
