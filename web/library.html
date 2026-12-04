@@ -98,7 +98,7 @@ main{max-width:1280px;margin:0 auto;padding:20px 16px 60px;display:grid;gap:16px
   <section class="panel" aria-labelledby="h-agent">
     <div class="panel-h"><h2 id="h-agent">Main agent · one button, one code at a time</h2><div class="acts"><a class="btn sm" href="/api/library/report.csv" download>Download report (CSV)</a><button class="btn sm danger" id="lq-wipe" type="button" title="Empty this whole queue and start again">Clear the whole queue</button></div></div>
     
-    <button class="btn primary" id="codes-run" type="button" style="font-size:15px;padding:12px;width:100%;margin-bottom:10px">▶ Run the agent</button>
+    <div style="display:flex;gap:8px;margin-bottom:10px"><button class="btn primary" id="codes-run" type="button" style="font-size:15px;padding:12px;flex:1">▶ Run the agent</button><button class="btn danger" id="codes-stop" type="button" style="font-size:15px;padding:12px">■ Stop research</button></div>
     <div class="lib-agent-grid">
       <div class="lib-col-in">
         <label class="field">Paste codes to add (one per line)<textarea id="codes" rows="3" placeholder="081264FRS&#10;BBG64/GY&#10;8411574089070"></textarea></label>
@@ -209,6 +209,7 @@ document.addEventListener("click",async e=>{
     try{await api(`/api/library/images/${g.dataset.assign}`,{method:"POST",body:{action:"assign",code}});toast("Assigned to "+code);await load();kick()}catch(x){toast(x.message)}}
 });
 $("#msync").onclick=async()=>{const v=$("#mlink").value.trim();if(!v)return toast("Paste the Google Sheets link");try{await api("/api/library/master-link",{method:"POST",body:{link:v}});toast("Reading the master sheet…");poll()}catch(x){toast(x.message)}};
+$("#codes-stop").onclick=async()=>{try{await api("/api/library/stop",{method:"POST"});toast("Stopped. The current code finishes, nothing new starts.");poll()}catch(x){toast(x.message)}};
 $("#codes-run").onclick=async()=>{
   const v=$("#codes").value.trim();
   try{

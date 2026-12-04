@@ -899,6 +899,7 @@ def library_codes(body: CodesIn, u=Depends(need("editor"))):
 @app.post("/api/library/prepare")
 def library_prepare(u=Depends(need("editor"))):
     from . import libqueue
+    libqueue.STOP["on"] = False
     _bg("Preparing the Library queue", lambda s: libqueue.prepare(s))
     return {"ok": True}
 
@@ -953,7 +954,19 @@ def library_retry(body: CodesIn, u=Depends(need("editor"))):
     with SessionLocal() as s:
         for c in [x.strip() for x in body.text.split("\n") if x.strip()]:
             libqueue.reset_item(s, c)
+    libqueue.STOP["on"] = False
     _bg("Preparing the Library queue", lambda s: libqueue.prepare(s))
+    return {"ok": True}
+
+
+@app.post("/api/library/stop")
+def library_stop(u=Depends(need("editor"))):
+    """Stop researching: the code in progress finishes, nothing new starts, auto-research is switched off."""
+    from . import libqueue
+    libqueue.STOP["on"] = True
+    with SessionLocal() as s:
+        set_setting(s, "auto_prepare", False)
+        s.commit()
     return {"ok": True}
 
 

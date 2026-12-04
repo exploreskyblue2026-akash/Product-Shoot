@@ -55,6 +55,16 @@ def _tier(name: str) -> int:
 _VO = {"at": 0.0, "v": ""}
 
 
+def _or_default() -> str:
+    """OpenRouter-only setup: when no model is set but an OpenRouter key exists, never fall back to Google's API
+    directly (it can fail with spend caps or 'User location is not supported')."""
+    try:
+        from ..secrets import get_secret
+        return "openrouter:google/gemini-3-flash-preview" if get_secret("OPENROUTER_API_KEY") else ""
+    except Exception:
+        return ""
+
+
 def _vision_override() -> str:
     """Admin 'Vision / QC model' (model_vision). When it names an OpenRouter model, every vision and text call that
     used Google's API directly (QC, product memory, titles, descriptions, style briefs) goes through OpenRouter."""
@@ -65,10 +75,9 @@ def _vision_override() -> str:
             from ..db import SessionLocal, get_setting
             with SessionLocal() as s:
                 v = (get_setting(s, "model_vision", "") or "").strip()
-                if v and not get_setting(s, "use_openrouter", False):
-                    v = ""
         except Exception:
             v = ""
+        v = v or _or_default()
         if v and "/" in v and not v.startswith("openrouter:"):
             v = "openrouter:" + v
         _VO.update(at=time.time(), v=v if v.startswith("openrouter:") else "")
@@ -257,6 +266,7 @@ class GeminiProvider:
 
     def plan_product(self, images: list[bytes], prompt: str, model: str = "") -> tuple[dict, str]:
         """Analysis + 4 shot plans in ONE call with the best available Pro model (never a cheaper one)."""
+        model = model or _or_default()
         if str(model).startswith("openrouter:"):
             from . import openrouter
             text = openrouter.complete(model.split(":", 1)[1], prompt + "\nReply with JSON only.", images, json_mode=True)

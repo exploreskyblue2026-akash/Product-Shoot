@@ -26,6 +26,9 @@ from .db import LibImage, LibProduct, get_setting, log, set_setting
 _watchdog_pool = _cf.ThreadPoolExecutor(max_workers=8, thread_name_prefix="libqueue-watchdog")
 
 
+STOP = {"on": False}      # the Library "Stop research" button: finish nothing new until Run / Retry is pressed
+
+
 def _say(msg: str):
     """Live progress on the Library page ('Preparing 3/10 · 2033 …')."""
     try:
@@ -304,7 +307,7 @@ def prepare(s: Session, minutes: int = 25, stop=None) -> str:
             if (it.get("prep") or {}).get("state") not in ("ready", "sent", "sent_flagged", "not_found", "rejected")]
     total, done = len(items), 0
     for n, it in todo:
-        if time.time() > deadline or (stop and stop()):
+        if time.time() > deadline or (stop and stop()) or STOP["on"]:
             break
         try:
             new = _prep_one_guarded(it, n, total, deadline, use_web)
@@ -411,6 +414,8 @@ def auto_tick(s: Session) -> None:
     approved) are picked up here; 'needs_photo'/'error'/'not_found' wait for new photos or a Retry click, since
     repeating the same website/store lookup every few seconds would find nothing new and only burn API calls, and
     'rejected' codes are left alone until someone restores them."""
+    if STOP["on"]:
+        return
     if not get_setting(s, "auto_prepare", True):
         return
     items = list(get_setting(s, "shoot_list", []) or [])
