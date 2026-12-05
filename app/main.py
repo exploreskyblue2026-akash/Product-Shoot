@@ -1688,6 +1688,27 @@ def shopify_skip(body: PushIn, u=Depends(need("editor"))):
     return {"ok": True}
 
 
+@app.post("/api/shopify/back-to-studio")
+def shopify_back_to_studio(body: PushIn, u=Depends(need("editor"))):
+    """A pushed (or ready) product goes back to the Studio review so images can be regenerated; the next push
+    replaces the images on the same Shopify product (it is found again by barcode / SKU)."""
+    n = 0
+    with SessionLocal() as s:
+        for pid in body.ids:
+            p = s.get(Product, pid)
+            if not p:
+                continue
+            d = dict(p.data or {})
+            d["shopify_prev"] = {"id": p.shopify_id or "", **(d.get("shopify") or {})}
+            d["shopify"] = {"status": "ready", "mode": "replace"}
+            d["paused"] = False
+            p.data, p.shopify_id, p.stage, p.error = d, None, "review", ""
+            n += 1
+        log(s, "shopify", f"{n} product(s) sent back to Studio for changes")
+        s.commit()
+    return {"ok": True, "moved": n}
+
+
 # ---------------------------------------------------------------- brand workspace
 from . import brands as brandws  # noqa: E402
 

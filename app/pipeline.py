@@ -283,7 +283,7 @@ def process(pid: int, only: list[int] | None = None):
                 s.commit()
                 stop_reason = "Approve the hero first: shots 2-4 copy it, so a wrong hero would spoil all of them"
                 break
-            if no != 1 and h is not None and h.image_path and h.status in ("pass", "approved", "unchecked"):
+            if no != 1 and h is not None and h.image_path and h.status in ("pass", "approved", "unchecked", "fail"):   # a kept hero is the listing's anchor
                 try:
                     hero_ref = storage.read(h.image_path)
                 except Exception:
@@ -305,7 +305,8 @@ def process(pid: int, only: list[int] | None = None):
             if note:
                 base_prompt += REVIEWER + note
             prompt = base_prompt
-            call_refs = ([hero_ref] if hero_ref else []) + refs[:2]
+            # order must match the prompt: image 1 = the real product photo, image 2 = the approved hero
+            call_refs = refs[:1] + ([hero_ref] if hero_ref else []) + refs[1:2]
             sh.prompt = prompt
             sent = {"photos": sent_rels, "hero": bool(hero_ref), "override": bool(override), "plan": True}
             result = None

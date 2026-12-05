@@ -97,7 +97,10 @@ SCHEMA = {
                    "pattern": "what it is and where it sits", "printed_text": [{"text": "exact", "where": "", "style": ""}],
                    "logo": {"text": "", "form": "printed|embossed|patch|label", "where": ""}, "hardware": [""],
                    "order_of_items": "for sets: exact order, else empty"},
-    "size": {"dimensions": "", "estimated": True, "scale_hint": "e.g. fits in one hand"},
+    "size": {"dimensions": "W x H x D in cm", "estimated": True, "scale_hint": "e.g. fits in one hand",
+             "vs_hand": "e.g. as long as an adult palm (about 9 cm), a pen ~14 cm is 3/4 of an adult hand's length",
+             "vs_props": "true size next to its props, e.g. half the width of an A5 notebook, same length as a pencil"},
+    "signature_props": [{"item": "", "material": "", "colour": "", "size_vs_product": ""}],
     "use": {"purpose": "", "user": "e.g. kids 6-12", "how_used": "", "hands": "child|adult|none", "goes_with": [""]},
     "category": {"name": "", "environment": "best setting", "prop_types": [""], "mood": ""},
     "hero_features": ["1-3 things a buyer must see, most important first"],
@@ -176,6 +179,13 @@ Do this in order and return ONE JSON object exactly in the schema at the end (th
    with the label faces the camera and its text reads upright. If the physics do not work, change the placement.
    AUDIENCE: read the age and life stage from colours, print, size, design and price; their world, the props they own
    and a banned list (e.g. laptop and coffee cup for a kids' bag).
+7c. SIZE AND PROPORTION - the product's REAL size decides how big it looks next to everything else. Get W x H x D
+   in cm from the official page / store text / sheet first; otherwise estimate it from known parts (a pencil ~17.5 cm,
+   an eraser ~4-6 cm, a ballpoint ~14 cm, an A4 sheet 21 x 29.7 cm, an A5 notebook 14.8 x 21 cm, an adult hand ~18-19 cm
+   long with the palm ~8-9 cm wide, a child's hand ~13-15 cm). Fill size.vs_hand and size.vs_props. In every shot,
+   every prop's size_vs_product and every hand must respect these true ratios: a small eraser must look small in a
+   hand and next to a notebook, never giant. A close hero is framed by moving the camera closer, NEVER by enlarging
+   the product relative to its props, surface texture or hands.
 8. SHOT PLANS - plan the 4 listing shots (order: hero, lifestyle, use_case, detail) for THIS product, following the studio rules and shot rules below and the brand
    rules. Every shot has props (hero: {hero_props}). The DETAIL shot is NOT a plain zoom: show the most important hero
    feature in a way that explains it (e.g. a fountain-pen nib writing, a multi-tool opened out, the tips of a colour set in
@@ -190,7 +200,7 @@ Do this in order and return ONE JSON object exactly in the schema at the end (th
    each a real, plain, unbranded object with its material, colour, real size compared with the product, exact position
    and why it belongs (e.g. kids' stationery -> drawing book, crayons; office pen -> notebook, desk tray; art material ->
    paper, palette). Props never touch or hide the logo or print and are never other products of any brand.
-   CONSISTENT PROPS: pick 2-3 "signature props" for this product (from the brand's props when given) and reuse them
+   CONSISTENT PROPS: fill signature_props with 2-3 "signature props" (exact item, material, colour, size) for this product (from the brand's props when given) and reuse them
    across ALL 4 shots so the set reads as one shoot - the hero always has props; lifestyle and use case add a few more;
    detail keeps at least one signature prop softly in the background.
    Light: soft studio light, its direction, how shiny / metallic / glossy parts should reflect.
@@ -309,6 +319,9 @@ def make_plan(s: Session, key: str, prov, charge=None) -> dict:
     plan, used = prov.plan_product([storage.read(i.path) for i in imgs], prompt, model)
     _, bd = _brand(s, lp)
     plan["_brand"] = {k: bd.get(k) for k in ("brand_name", "palette_hex", "hero_backdrop", "mood_override") if bd.get(k)}
+    hc = ((bd.get("shots") or {}).get("hero") or {})
+    if hc.get("scene") or hc.get("background"):
+        plan["_brand"]["hero_scene"] = "; ".join(x for x in (hc.get("scene"), hc.get("background")) if x)
     if charge:
         from . import config
         charge(used)
@@ -531,8 +544,21 @@ def render(plan: dict, kind: str, static: str, anchored: bool, approved_facts: s
         ("PROPS (plain, unbranded, real scale, never covering the logo or print): " + "; ".join(_prop(x) for x in sh["props"]) + ".")
         if sh.get("props") else "",
         f"HANDS / PEOPLE: {sh['hands']}." if sh.get("hands") and str(sh["hands"]).lower() not in ("none", "no", "") else "HANDS / PEOPLE: none.",
-        f"SCALE: {size.get('dimensions', '')}{' (approx.)' if size.get('estimated') else ''}; {size.get('scale_hint', '')}."
-        if size.get("dimensions") or size.get("scale_hint") else "",
+        ("TRUE SIZE (keep real proportions): " + "; ".join(x for x in (
+            f"{size.get('dimensions', '')}{' (approx.)' if size.get('estimated') else ''}" if size.get("dimensions") else "",
+            size.get("scale_hint"), size.get("vs_hand"), size.get("vs_props")) if x)
+         + ". Props, surface texture and any hand stay at their real size (adult hand ~18-19 cm long, palm ~8-9 cm wide);"
+           " never enlarge the product relative to them - frame it closer with the camera instead.")
+        if any(size.get(k) for k in ("dimensions", "scale_hint", "vs_hand", "vs_props")) else "",
+        ("BRAND HERO SCENE (MANDATORY): " + (plan.get("_brand") or {})["hero_scene"]
+         + ". A real, lived-in place photographed on location, not a studio sweep.")
+        if kind == "hero" and (plan.get("_brand") or {}).get("hero_scene") else "",
+        ("SIGNATURE PROPS (the same objects, same colour, material and size in all 4 shots): "
+         + "; ".join(_prop(x) for x in plan["signature_props"] if isinstance(x, dict)) + ".")
+        if plan.get("signature_props") else "",
+        ("CONSISTENCY WITH THE HERO: same product - identical shape, proportions, colours, print, logo, parts and item "
+         "count as in the hero image; same real size relative to the signature props; same light and colour finish. "
+         "Only the camera, set and moment change.") if anchored and kind != "hero" else "",
         f"NOTE: {sh['notes']}" if sh.get("notes") else "",
         "STUDIO RULES: " + " ".join(x.strip() for x in static.splitlines() if x.strip()),
         "WATCH OUT: " + _j(plan.get("risks")) + "." if plan.get("risks") else "",

@@ -93,7 +93,7 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:4px;background:var(
     <div class="panel-h"><h2>2 · Push to Shopify</h2><span class="chip mute" id="job">Idle</span></div>
     
     <div class="stats" id="tabs" role="tablist" style="margin-bottom:12px"></div>
-    <div class="row" style="margin-bottom:10px"><button class="btn primary" id="push-sel" type="button">Push selected</button><button class="btn" id="push-ready" type="button">Push all in this list</button><button class="btn" id="skip-sel" type="button">Skip selected</button>
+    <div class="row" style="margin-bottom:10px"><button class="btn primary" id="push-sel" type="button">Push selected</button><button class="btn" id="push-ready" type="button">Push all in this list</button><button class="btn" id="skip-sel" type="button">Skip selected</button><button class="btn" id="back-sel" type="button">↩ Back to Studio</button>
       <fieldset style="border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:0">
         <legend><b>Checkpoint · what to do with Shopify's current product info</b></legend>
         <label style="display:block"><input type="radio" name="owmode" value="add" checked> <b>Add</b> the AI title, description and details only where Shopify's field is empty (keep what's there)</label>
@@ -139,8 +139,8 @@ async function load(){D=await api("/api/shopify/queue");const j=D.job;$("#job").
   $("#tabs").innerHTML=tabs.map(([k,t])=>`<button type="button" role="tab" aria-pressed="${k==TAB}" data-tab="${k}"><b>${D[k].length}</b>${L.count||k!="ready_in_sheet"?t:"Ready to push"}</button>`).join("");
   const only=$("#only-ready").checked;
   if(TAB=="in_sheet_not_ready"){$("#list").innerHTML=`<table><thead><tr><th>Code</th><th>Product</th><th>Why not ready</th></tr></thead><tbody>${D[TAB].map(x=>`<tr><td class="mono">${esc(x.code)}</td><td>${esc(x.name||"—")}</td><td><span class="chip warn">${esc(x.why)}</span></td></tr>`).join("")||'<tr><td colspan="3" class="empty">Everything in the sheet is ready.</td></tr>'}</tbody></table>`;
-    ["#push-sel","#push-ready","#skip-sel"].forEach(s=>$(s).disabled=true)}
-  else{["#push-sel","#push-ready","#skip-sel"].forEach(s=>$(s).disabled=false);
+    ["#push-sel","#push-ready","#skip-sel","#back-sel"].forEach(s=>$(s).disabled=true)}
+  else{["#push-sel","#push-ready","#skip-sel","#back-sel"].forEach(s=>$(s).disabled=false);
     const items=D[TAB].filter(x=>!only||!["pushed","skipped"].includes(x.shopify_status||"ready"));
     $("#list").innerHTML=`<table><thead><tr><th><input type="checkbox" id="all" aria-label="Select all"></th><th></th><th>Code</th><th>Product</th><th>Barcode / SKU</th><th>Shots</th><th>Status</th><th></th></tr></thead><tbody>${items.map(x=>{const s=ST[x.shopify_status||"ready"]||["mute",x.shopify_status];
       const note=x.shopify_status=="pushed"?`${x.shopify_added} image(s)${x.shopify_replaced?` (${x.shopify_replaced} old removed)`:""} · ${esc((x.shopify_fields||[]).join(", ")||"no fields changed")} · ${esc(x.shopify_how)}`:x.shopify_status=="failed"?esc(x.shopify_error):"";
@@ -156,6 +156,8 @@ async function push(ids){if(!ids.length)return toast("Select products first");co
 $("#push-sel").onclick=()=>push(sel());
 $("#push-ready").onclick=()=>push(D[TAB].filter(x=>!x.shopify_status||x.shopify_status=="ready"||x.shopify_status=="failed").map(x=>x.id));
 $("#skip-sel").onclick=async()=>{const ids=sel();if(!ids.length)return;await api("/api/shopify/skip",{method:"POST",body:{ids}});load()};
+$("#back-sel").onclick=async()=>{const ids=sel();if(!ids.length)return toast("Tick the products first (untick 'Hide pushed' to see pushed ones)");
+  try{const r=await api("/api/shopify/back-to-studio",{method:"POST",body:{ids}});toast(`${r.moved} product(s) back in Studio review - regenerate, approve, then push again (images are replaced)`);load()}catch(x){toast(x.message)}};
 $("#only-ready").onchange=load;
 document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab]");if(t){TAB=t.dataset.tab;load();return}
   const b=e.target.closest("[data-pv]");if(!b)return;b.disabled=true;b.textContent="Checking…";
