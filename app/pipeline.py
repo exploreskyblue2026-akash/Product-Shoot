@@ -277,7 +277,9 @@ def process(pid: int, only: list[int] | None = None):
                     continue
             hero_ref = None
             h = shots.get(1)
-            if (no != 1 and get_setting(s, "hero_review", True) and not get_setting(s, "autopilot", False)
+            # hero approval applies in autopilot too: autopilot makes the hero, then moves on to the next product's
+            # hero; shots 2-4 are made only after a person approves this hero (Approve in the Studio)
+            if (no != 1 and get_setting(s, "hero_review", True)
                     and h is not None and h.image_path and h.status != "approved"):
                 sh.status = "wait"
                 s.commit()
