@@ -67,8 +67,12 @@ def restore_on_boot() -> str:
         for ext in ("-wal", "-shm"):
             if os.path.exists(p + ext):
                 os.remove(p + ext)
+        raw = buf.getvalue()
+        if raw[:2] == b"\x1f\x8b":                      # backups are gzipped to save bandwidth
+            import gzip
+            raw = gzip.decompress(raw)
         with open(p, "wb") as fh:
-            fh.write(buf.getvalue())
+            fh.write(raw)
         _state["file_id"] = fid
         print(f"[dbsync] restored database from Drive ({len(buf.getvalue()) // 1024} KB)")
         return "restored"
@@ -100,7 +104,8 @@ def backup(force: bool = False) -> bool:
             src.backup(dst)                                     # a consistent copy, even while the app writes
             dst.close()
             src.close()
-            data = open(tmp_path, "rb").read()
+            import gzip
+            data = gzip.compress(open(tmp_path, "rb").read(), 6)   # ~4-6x smaller upload
             os.remove(tmp_path)
             svc = _drive()
             media = MediaIoBaseUpload(io.BytesIO(data), mimetype="application/x-sqlite3", resumable=False)
@@ -120,7 +125,8 @@ def backup(force: bool = False) -> bool:
             return False
 
 
-def loop_forever(every: int = 90):
+def loop_forever(every: int = 900):
+    """Back up at most every 15 minutes, only when something changed (plus a final backup on shutdown)."""
     while True:
         time.sleep(every)
         backup()

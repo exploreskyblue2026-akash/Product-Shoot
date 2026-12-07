@@ -250,7 +250,7 @@ drop.onclick=()=>inp.click(); drop.onkeydown=e=>{if(e.key=="Enter"||e.key==" "){
 drop.addEventListener("drop",e=>{e.preventDefault();send(e.dataTransfer.files)}); inp.onchange=()=>send(inp.files);
 async function send(fs){if(!fs.length)return;const fd=new FormData();[...fs].forEach(f=>fd.append("files",f,f.name));
   try{await api("/api/library/upload",{method:"POST",body:fd});toast(`Uploading ${fs.length} file(s)…`);poll()}catch(x){toast(x.message)} inp.value=""}
-async function poll(){for(let i=0;i<600;i++){await load(); if(!D.job.running){if(D.job.msg)toast(D.job.error||D.job.msg);kick();return} await new Promise(r=>setTimeout(r,2500))}}
+async function poll(){for(let i=0;i<600;i++){await load(); if(!D.job.running){if(D.job.msg)toast(D.job.error||D.job.msg);kick();return} await new Promise(r=>setTimeout(r,document.hidden?20000:6000))}}
 
 // ---------- in-browser cut-out
 async function model(){if(lib)return lib;

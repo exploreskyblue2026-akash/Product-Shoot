@@ -393,7 +393,7 @@ $("#add-form").addEventListener("submit",async e=>{e.preventDefault();const link
     $("#in-link").value="";picked=[];$("#picked").textContent="Name photos CODE_angle.jpg";refresh()}catch(err){toast(err.message)}finally{btn.disabled=false}});
 $("#copy-path").addEventListener("click",()=>{const p="Saved in storage /final/{code}/ and your Drive output folder";toast(p)});
 $("#logout").addEventListener("click",async()=>{await api("/api/logout",{method:"POST"});location.href="/login"});
-refresh();setInterval(()=>{if(!document.hidden)refresh(false)},4000);
+refresh();setInterval(()=>{if(!document.hidden)refresh(false)},10000);
 })();
 </script>
 </body>
