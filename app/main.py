@@ -203,7 +203,14 @@ def accept(body: AcceptIn, request: Request):
 
 # ---------------------------------------------------------------- studio
 def img_url(rel: str) -> str:
-    return f"/files/{rel}" if rel else ""
+    """?v=<file time>: a regenerated image saved under the same name gets a new URL, so the browser shows it fresh"""
+    if not rel:
+        return ""
+    try:
+        v = int(storage.path(rel).stat().st_mtime)
+    except Exception:
+        v = 0
+    return f"/files/{rel}?v={v}"
 
 
 def product_brief(p: Product) -> dict:
@@ -212,7 +219,8 @@ def product_brief(p: Product) -> dict:
     return {"id": p.id, "code": p.code, "name": p.name, "brand": d.get("brand_label") or p.brand_id, "stage": p.stage,
             "done": done, "error": p.error, "updated": p.updated.isoformat() if p.updated else "",
             "v2": bool(d.get("v2")), "priority": d.get("priority"), "paused": bool(d.get("paused")),
-            "shots_wanted": d.get("shots") or []}
+            "shots_wanted": d.get("shots") or [],
+            "sv": [[sh.no, sh.attempts or 0, sh.status, sh.image_path or ""] for sh in p.shots]}   # Studio refreshes on change
 
 
 def v2_summary(s) -> dict:
@@ -1602,7 +1610,7 @@ def shopify_preview(pid: int, overwrite: bool = False, u=Depends(need("editor"))
         info = shopq.info_for(s, p)
         copy = {"title": info["title"], "description": shopq.description_for(s, p),
                 "edited": bool(((lp.data or {}).get("copy_edited") if lp else None))}
-        imgs = [{"no": sh.no, "kind": sh.kind, "url": "/files/" + sh.image_path}
+        imgs = [{"no": sh.no, "kind": sh.kind, "url": img_url(sh.image_path)}
                 for sh in sorted(p.shots, key=lambda x: x.no) if sh.image_path and sh.status == "approved"]
         return {"code": p.code, "name": p.name, "found": pl["found"], "how": pl["how"], "rows": pl["rows"],
                 "copy": copy, "images": imgs}
