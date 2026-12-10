@@ -145,9 +145,17 @@ async function load(){D=await api("/api/shopify/queue");const j=D.job;$("#job").
     $("#list").innerHTML=`<table><thead><tr><th><input type="checkbox" id="all" aria-label="Select all"></th><th></th><th>Code</th><th>Product</th><th>Barcode / SKU</th><th>Shots</th><th>Status</th><th></th></tr></thead><tbody>${items.map(x=>{const s=ST[x.shopify_status||"ready"]||["mute",x.shopify_status];
       const note=x.shopify_status=="pushed"?`${x.shopify_added} image(s)${x.shopify_replaced?` (${x.shopify_replaced} old removed)`:""} · ${esc((x.shopify_fields||[]).join(", ")||"no fields changed")} · ${esc(x.shopify_how)}`:x.shopify_status=="failed"?esc(x.shopify_error):"";
       return `<tr><td><input type="checkbox" data-id="${x.id}" aria-label="Select ${esc(x.code)}"></td><td>${x.hero?`<img src="${esc(x.hero)}" alt="">`:""}</td><td class="mono">${esc(x.code)}</td><td>${esc(x.name)}<div class="hint">${esc(x.brand)}</div></td>
-        <td class="mono">${esc(x.barcode||"—")}<div class="hint">${esc(x.sku)}</div></td><td>${x.images}</td><td><span class="chip ${s[0]}">${s[1]}</span><div class="hint">${note}</div></td><td><button class="btn sm" type="button" data-pv="${x.id}">Preview</button></td></tr>`}).join("")||'<tr><td colspan="8" class="empty">Nothing here.</td></tr>'}</tbody></table>`;
+        <td class="mono">${esc(x.barcode||"—")}<div class="hint">${esc(x.sku)}</div></td><td>${x.images}</td><td><span class="chip ${s[0]}">${s[1]}</span><div class="hint">${note}</div></td><td style="white-space:nowrap"><button class="btn sm" type="button" data-pv="${x.id}">Preview</button> <button class="btn sm danger" type="button" data-rm="${x.id}" title="Remove from the Shopify queue" aria-label="Remove ${esc(x.code)} from the queue">✕</button></td></tr>`}).join("")||'<tr><td colspan="8" class="empty">Nothing here.</td></tr>'}</tbody></table>`;
+    document.querySelectorAll("#list [data-rm]").forEach(b=>b.onclick=async()=>{try{await api("/api/shopify/skip",{method:"POST",body:{ids:[+b.dataset.rm]}});toast("Removed from the queue (untick 'Hide pushed / skipped' to bring it back)");load()}catch(x){toast(x.message)}});
+    document.querySelectorAll("#list td img").forEach(i=>{i.style.cursor="zoom-in";i.onclick=()=>zoom(i.src,i.alt)});
     $("#all").onchange=e=>document.querySelectorAll("#list [data-id]").forEach(x=>x.checked=e.target.checked)}
   if(j.running)setTimeout(load,2500)}
+function zoom(src,alt){let z=document.getElementById("zoom");
+  if(!z){z=document.createElement("div");z.id="zoom";z.setAttribute("role","dialog");z.setAttribute("aria-label","Enlarged image");
+    z.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;z-index:9999;cursor:zoom-out;padding:24px";
+    z.innerHTML='<img style="max-width:95vw;max-height:92vh;border-radius:10px;box-shadow:0 10px 40px #000"><div style="position:absolute;top:14px;right:22px;color:#fff;font-size:28px">✕</div><div id="zoom-cap" style="position:absolute;bottom:14px;color:#fff;font-size:14px"></div>';
+    z.onclick=()=>z.hidden=true;document.addEventListener("keydown",e=>{if(e.key=="Escape")z.hidden=true});document.body.appendChild(z)}
+  z.querySelector("img").src=src;z.querySelector("#zoom-cap").textContent=alt||"";z.hidden=false}
 const sel=()=>[...document.querySelectorAll("#list [data-id]:checked")].map(x=>+x.dataset.id);
 async function push(ids){if(!ids.length)return toast("Select products first");const ow=$("#ow").checked;
   if(ow&&!confirm("Overwrite existing Shopify fields (title, description, category, type, vendor, template) for "+ids.length+" product(s)?"))return;
@@ -163,7 +171,7 @@ document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab]
   const b=e.target.closest("[data-pv]");if(!b)return;b.disabled=true;b.textContent="Checking…";
   try{const r=await api(`/api/shopify/preview/${b.dataset.pv}?overwrite=${$("#ow").checked}`);$("#pv").hidden=false;$("#pv-h").textContent=`Preview · ${r.code}`;
     $("#pv-how").textContent=(r.found?"Matched in your store by ":"")+r.how;PV=b.dataset.pv;
-    $("#pv-imgs").innerHTML=(r.images||[]).map(i=>`<img src="${esc(i.url)}" alt="${esc(i.kind)}" style="width:120px;border-radius:8px">`).join("")||'<span class="hint">No approved images yet</span>';
+    $("#pv-imgs").innerHTML=(r.images||[]).map(i=>`<img src="${esc(i.url)}" alt="${esc(i.kind)}" title="Click to enlarge" style="width:120px;border-radius:8px;cursor:zoom-in" onclick="zoom(this.src,this.alt)">`).join("")||'<span class="hint">No approved images yet</span>';
     $("#pv-title").value=r.copy?.title||"";$("#pv-desc").value=r.copy?.description||"";$("#pv-html").innerHTML=r.copy?.description||"";
     $("#pv-ed").textContent=r.copy?.edited?"Reviewed":"AI draft";
     $("#pv-rows").innerHTML=r.rows.map(x=>{const a=ACT[x.action]||["mute",x.action];return `<tr><td><b>${esc(x.field)}</b></td><td>${esc(x.current||"—")}</td><td>${esc(x.proposed||"—")}</td><td><span class="chip ${a[0]}">${a[1]}</span></td></tr>`}).join("");
