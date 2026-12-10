@@ -989,7 +989,7 @@ def test_shots_2_to_4_are_anchored_to_the_approved_hero():
     try:
         c.post(f"/api/products/{pid}/run"); pipeline.tick()
         hero_prompt = seen[0]["prompt"]
-        anchor = "The second image is our approved hero shot of the same product"
+        anchor = "Image 2 is our approved hero shot of the same product"
         assert hero_prompt.startswith("REFERENCE IMAGES") and "PRODUCT - DO NOT CHANGE" in hero_prompt
         assert anchor not in hero_prompt and seen[0]["style"] is None
         c.post(f"/api/products/{pid}/approve", json={"make": [2, 3, 4]}); pipeline.tick()

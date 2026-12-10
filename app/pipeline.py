@@ -308,8 +308,9 @@ def process(pid: int, only: list[int] | None = None):
             if note:
                 base_prompt += REVIEWER + note
             prompt = base_prompt
-            # order must match the prompt: image 1 = the real product photo, image 2 = the approved hero
-            call_refs = refs[:1] + ([hero_ref] if hero_ref else []) + refs[1:2]
+            # order must match the prompt. The main product photo is passed separately and is always image 1, so:
+            # image 2 = the approved hero (when there is one), then extra angles of the real product
+            call_refs = ([hero_ref] if hero_ref else []) + refs[:2]
             sh.prompt = prompt
             sent = {"photos": sent_rels, "hero": bool(hero_ref), "override": bool(override), "plan": True}
             result = None

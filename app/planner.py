@@ -506,9 +506,11 @@ def render(plan: dict, kind: str, static: str, anchored: bool, approved_facts: s
         product.append(f"{idn['item_count']} items" + (f" in this exact order: {ap['order_of_items']}" if ap.get("order_of_items") else ""))
     size = plan.get("size") or {}
     lines = [
-        "REFERENCE IMAGES: The first image is the real product. " + (
-            "The second image is our approved hero shot of the same product: the product must look identical to it. "
-            if anchored else "") + "Copy the product from these exactly, as if the real product was photographed in "
+        "REFERENCE IMAGES: Image 1 is the real product. " + (
+            "Image 2 is our approved hero shot of the same product: the product must look identical to it (shape, "
+            "size against the props, colours, print). Any further images are extra photos of the real product from "
+            "other angles. " if anchored else "Any further images are extra photos of the real product from other "
+            "angles - use them for sides and details image 1 does not show. ") + "Copy the product from these exactly, as if the real product was photographed in "
             "the new set: keep its exact silhouette, proportions, colours, every printed word, logo, stitching, zips, "
             "hardware and parts. Do not redesign, simplify or 'improve' anything; only the set, props, light and camera change. "
             "Light: soft and diffused everywhere - no hard/sharp shadows, harsh highlights or direct sunlight.",

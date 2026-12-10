@@ -234,8 +234,7 @@ class GeminiProvider:
         if str(model).startswith("openrouter:"):               # FLUX.2, gpt-image-1 etc. through OpenRouter
             from . import openrouter
             imgs = [raw] + list(refs or [])[:3] + ([style] if style else [])   # style ref is a real input, not dropped
-            lead = ("The first image is the real product. " if len(imgs) == 1 else
-                    f"The first {len(imgs)} images all show the SAME real product; reproduce it exactly. ")
+            lead = "Image 1 is the real product (main reference). "
             img, cost, used = openrouter.generate(model.split(":", 1)[1], lead + prompt, imgs, size=size)
             self.last_model = f"openrouter:{used}"   # may differ from `model` if the :free pool had no endpoint
             self.last_cost = cost
@@ -245,9 +244,7 @@ class GeminiProvider:
         for extra in (refs or [])[:3]:
             parts.append(types.Part.from_bytes(data=extra, mime_type=_mime(extra)))
         n = len(parts)
-        lead = ("The first image above is the real product. " if n == 1 else
-                f"The first {n} images above all show the SAME real product from different angles; "
-                "the first is the main reference. Reproduce its exact shape, colours, logo and printed text. ")
+        lead = "Image 1 above is the real product (main reference). "
         if style:
             parts.append(types.Part.from_bytes(data=style, mime_type=_mime(style)))
             lead += ("The LAST image is a STYLE REFERENCE ONLY: match its lighting, background, colour mood and "
