@@ -154,8 +154,8 @@ function zoom(src,alt){let z=document.getElementById("zoom");
   if(!z){z=document.createElement("div");z.id="zoom";z.setAttribute("role","dialog");z.setAttribute("aria-label","Enlarged image");
     z.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;z-index:9999;cursor:zoom-out;padding:24px";
     z.innerHTML='<img style="max-width:95vw;max-height:92vh;border-radius:10px;box-shadow:0 10px 40px #000"><div style="position:absolute;top:14px;right:22px;color:#fff;font-size:28px">✕</div><div id="zoom-cap" style="position:absolute;bottom:14px;color:#fff;font-size:14px"></div>';
-    z.onclick=()=>z.hidden=true;document.addEventListener("keydown",e=>{if(e.key=="Escape")z.hidden=true});document.body.appendChild(z)}
-  z.querySelector("img").src=src;z.querySelector("#zoom-cap").textContent=alt||"";z.hidden=false}
+    z.onclick=()=>z.style.display="none";document.addEventListener("keydown",e=>{if(e.key=="Escape")z.style.display="none"});document.body.appendChild(z)}
+  z.querySelector("img").src=src;z.querySelector("#zoom-cap").textContent=alt||"";z.style.display="flex"}
 const sel=()=>[...document.querySelectorAll("#list [data-id]:checked")].map(x=>+x.dataset.id);
 async function push(ids){if(!ids.length)return toast("Select products first");const ow=$("#ow").checked;
   if(ow&&!confirm("Overwrite existing Shopify fields (title, description, category, type, vendor, template) for "+ids.length+" product(s)?"))return;
