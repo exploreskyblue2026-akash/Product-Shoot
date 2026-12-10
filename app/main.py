@@ -508,8 +508,13 @@ def regenerate(pid: int, body: RegenIn, u=Depends(need("editor"))):
                 if scene and "pool" in ((sh.qc or {}).get("v2") or {}).get("how", ""):
                     from .v2 import retire_scene
                     retire_scene(s, scene)          # you didn't like it: never reuse it for other products
-        p.data = {**(p.data or {}), "run_now": True, "only_shots": [body.shot]}
-        p.stage = "queue"
+        if body.shot != 1:
+            # asking for shot 2/3/4 again means the hero is accepted: it becomes the approved anchor for the new shot
+            for sh in p.shots:
+                if sh.no == 1 and sh.image_path and sh.status in ("pass", "unchecked", "fail"):
+                    sh.status = "approved"
+        p.data = {**(p.data or {}), "run_now": True, "only_shots": [body.shot], "paused": False}
+        p.stage, p.error = "queue", ""
         log(s, u.email, f"Regenerate {p.code} shot {body.shot}" + (f": {body.note[:80]}" if body.note else ""))
         s.commit()
     pipeline.STOP.clear()
