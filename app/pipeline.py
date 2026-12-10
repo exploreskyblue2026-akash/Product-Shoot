@@ -228,6 +228,7 @@ def process(pid: int, only: list[int] | None = None):
             retries = max(retries, 1)     # autopilot: a failed shot gets one corrected second try, then moves on
         qc_mode = get_setting(s, "qc_mode", "light")
         cap = _effective_cap(s, p)
+        run_start = float(p.cost or 0)        # the limit is per run: earlier generations of this product don't count
         # Autopilot always makes every requested shot: a hero that fails QC is still shown for review with the rest,
         # instead of stopping after shot 1 and waiting for a click. The gate only applies to manual runs.
         hero_gate = bool(get_setting(s, "hero_gate", True)) and not get_setting(s, "autopilot", False)
@@ -322,7 +323,7 @@ def process(pid: int, only: list[int] | None = None):
                     stop_reason = "Stopped by you"
                     break
                 est = config.image_cost(model, size) + config.COST_VISION
-                if p.cost + est > cap:
+                if (p.cost - run_start) + est > cap:
                     stop_reason = f"Stopped at the ${cap:.2f} per-product cost limit"
                     break
                 sh.attempts = (sh.attempts or 0) + 1

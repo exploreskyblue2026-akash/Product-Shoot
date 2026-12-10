@@ -159,7 +159,8 @@ def test_cost_controls():
     c.post(f"/api/products/{pid}/regenerate", json={"shot": 2})
     pipeline.tick()
     prod = c.get(f"/api/products/{pid}").json()
-    assert not prod["shots"][1]["image"] and "cost limit" in prod["error"]
+    # the per-product limit counts this run only: earlier spend on the product never blocks a picked regenerate
+    assert prod["shots"][1]["image"] and "cost limit" not in (prod["error"] or "")
 
 
 def test_vision_and_qc_failure_do_not_block():
