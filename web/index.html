@@ -84,10 +84,10 @@ button.li{cursor:pointer}button.li:hover{border-color:var(--azure)}
 
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .topgrid{display:flex;gap:14px;align-items:flex-start}
-.gallery{--gh:min(62vh,660px);display:grid;grid-template-columns:auto auto;grid-template-rows:repeat(3,calc((var(--gh) - 20px)/3));gap:10px;flex:none}
+.gallery{--gh:min(74vh,820px);display:grid;grid-template-columns:auto auto;grid-template-rows:repeat(3,calc((var(--gh) - 20px)/3));gap:10px;flex:none}
 .gallery .shot{height:100%;width:auto}
 .gallery .shot:first-child{grid-row:span 3}
-.topgrid .insp{flex:1;min-width:0;margin-top:0;max-height:min(62vh,660px);overflow:auto}
+.topgrid .insp{flex:1;min-width:0;margin-top:0;max-height:min(74vh,820px);overflow:auto}
 @media (max-width:1100px){.topgrid{flex-direction:column}.topgrid .insp{max-height:none;width:100%}}
 @media (max-width:640px){.gallery{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:none}.gallery .shot{height:auto;width:100%}.gallery .shot:first-child{grid-column:span 3;grid-row:auto}}
 .shot{all:unset;position:relative;aspect-ratio:4/5;max-width:100%;border-radius:4px;overflow:hidden;background:var(--surface);border:1px solid var(--line);cursor:pointer}
