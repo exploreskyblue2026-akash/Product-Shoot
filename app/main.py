@@ -258,7 +258,9 @@ def state(u=Depends(need("viewer"))):
                              and (p.data or {}).get("v2")],
                             key=lambda q: (q["priority"] if q["priority"] is not None else 10_000, q["id"])),
             "pipeline_mode": mode, "v2": v2_summary(s),
-            "saved": [product_brief(p) for p in reversed(prods) if p.stage == "saved"][:200],
+            # Saved output = approved and not yet on Shopify; once pushed it lives on the Shopify page only
+            "saved": [product_brief(p) for p in reversed(prods) if p.stage == "saved" and not p.shopify_id
+                      and ((p.data or {}).get("shopify") or {}).get("status") != "pushed"][:200],
         }
 
 
