@@ -585,7 +585,7 @@ def lib_put(table: str, key: str, row: dict, u=Depends(need("admin"))):
     if table == "brands" and "shots" in row and not isinstance(row["shots"], dict):
         # the generic table editor sends every field as text: keep shot cards as cards, never as a string
         try:
-            v = json.loads(row["shots"]) if isinstance(row["shots"], str) else None
+            v = __import__("json").loads(row["shots"]) if isinstance(row["shots"], str) else None
         except Exception:
             v = None
         if isinstance(v, dict):
