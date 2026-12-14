@@ -1714,18 +1714,54 @@ def shopify_copy_put(pid: int, body: CopyIn, u=Depends(need("editor"))):
     return {"ok": True}
 
 
+def _research_here(s, p, lp):
+    """Shopify preview: a product with no Library research (not in the master sheet, recovered from Drive...) gets
+    researched on the spot - filed under its code, its own photos (raw photo, approved shots) added, then analysed."""
+    from . import planner
+    from .library import norm, add_image
+    from .providers import get_provider
+    if lp is None:
+        key = norm(p.code)
+        lp = s.scalar(select(LibProduct).where(LibProduct.key == key))
+        if lp is None:
+            lp = LibProduct(key=key, product_id=p.code[:80], name=(p.name or p.code)[:300],
+                            brand=(p.brand_id or "")[:80], data={"added_from": "shopify preview"})
+            s.add(lp)
+            s.flush()
+    p.data = {**(p.data or {}), "lib_key": lp.key}
+    if ((lp.data or {}).get("plan") or {}).get("json"):
+        return lp                                  # already researched
+    have = s.scalar(select(func.count()).select_from(library.LibImage).where(library.LibImage.key == lp.key)) or 0
+    if not have:
+        paths = [p.raw_path] + [sh.image_path for sh in sorted(p.shots, key=lambda x: x.no)
+                                if sh.image_path and sh.status in ("approved", "pass")]
+        for i, rel in enumerate(x for x in paths if x):
+            try:
+                add_image(s, storage.read(rel), f"{p.code}-own-{i + 1}.jpg", source="manual", key=lp.key)
+            except Exception:
+                continue
+    s.flush()
+    planner.make_plan(s, lp.key, get_provider())
+    s.flush()
+    return lp
+
+
 @app.post("/api/shopify/copy/{pid}/rewrite")
 def shopify_copy_rewrite(pid: int, u=Depends(need("editor"))):
     """Throw away the draft (and any edit) and write it again from the full research."""
     from . import shopq
     with SessionLocal() as s:
         p = s.get(Product, pid)
-        lp = shopq._lp(s, (p.data or {}).get("lib_key")) if p else None
-        if lp is None and p is not None:              # recovered / older products: find it by its code
+        if p is None:
+            raise HTTPException(404, "Product not found")
+        lp = shopq._lp(s, (p.data or {}).get("lib_key"))
+        if lp is None:                                # recovered / older products: find it by its code
             from .library import _index, resolve
             lp, _ = resolve(p.code, _index(s))
-        if lp is None:
-            raise HTTPException(404, "This product has no Library research to write from - research its code in the Library first")
+        try:
+            lp = _research_here(s, p, lp)             # no research yet: do it now, from this product's own photos
+        except Exception as e:
+            raise HTTPException(502, f"Couldn't research this product: {str(e)[:200]}")
         lp.data = {k: v for k, v in (lp.data or {}).items() if k != "copy_edited"}
         try:
             return {"ok": True, **shopq.prepare_copy(s, lp, force=True)}

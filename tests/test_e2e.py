@@ -1886,3 +1886,20 @@ def test_own_photo_and_extra_images():
     img = c.get(p["extras"][0]["url"])
     assert Image.open(io.BytesIO(img.content)).size == (1200, 1500)
     assert c.delete(f"/api/products/{q['id']}/extras/{iid}").json()["extras"] == []
+
+
+def test_copy_rewrite_researches_on_the_spot():
+    """Shopify preview: a product with no Library research gets researched from its own photos, then copy is written."""
+    c = client()
+    files = [("files", (p.name, p.read_bytes(), "image/jpeg")) for p in sorted(SAMPLES.iterdir())]
+    c.post("/api/sources/upload", files=files, data={"brand": "detect"})
+    st = c.get("/api/state").json()
+    q = next(x for x in st["queue"] + st["saved"] if x["code"] == "PEB-OIL-SEL10")
+    with pipeline.SessionLocal() as s:              # cut it off from the Library, like a recovered product
+        p = s.get(pipeline.Product, q["id"])
+        p.data = {**(p.data or {}), "lib_key": "NOSUCHKEY"}
+        p.code = "ZZ-NEW-999"
+        s.commit()
+    r = c.post(f"/api/shopify/copy/{q['id']}/rewrite")
+    assert r.status_code == 200, r.text
+    assert r.json().get("title")
