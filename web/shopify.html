@@ -115,7 +115,7 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:4px;background:var(
       <label>Title<input id="pv-title" maxlength="250"></label>
       <label>Description (HTML)<textarea id="pv-desc" rows="9"></textarea></label>
       <div style="display:flex;gap:8px"><button class="btn sm primary" type="button" id="pv-save">Save reviewed copy</button>
-        <button class="btn sm" type="button" id="pv-rewrite">Rewrite from research</button></div>
+        <button class="btn sm" type="button" id="pv-rewrite" title="Write the title and description again from the product research">↻ Regenerate title &amp; description</button></div>
       
       <div id="pv-html" style="border:1px solid var(--line);border-radius:8px;padding:10px"></div>
     </div>
@@ -181,7 +181,7 @@ document.querySelectorAll('input[name=owmode]').forEach(r=>r.onchange=()=>{$("#o
 let PV=null;
 $("#pv-desc").oninput=()=>$("#pv-html").innerHTML=$("#pv-desc").value;
 $("#pv-save").onclick=async()=>{try{await api(`/api/shopify/copy/${PV}`,{method:"PUT",body:{title:$("#pv-title").value,description:$("#pv-desc").value}});$("#pv-ed").textContent="Reviewed";toast("Copy saved - it will be used on push")}catch(x){toast(x.message)}};
-$("#pv-rewrite").onclick=async()=>{const b=$("#pv-rewrite");b.disabled=true;b.textContent="Writing…";try{const r=await api(`/api/shopify/copy/${PV}/rewrite`,{method:"POST"});$("#pv-title").value=r.title;$("#pv-desc").value=r.description;$("#pv-html").innerHTML=r.description;$("#pv-ed").textContent="AI draft"}catch(x){toast(x.message)}finally{b.disabled=false;b.textContent="Rewrite from research"}};
+$("#pv-rewrite").onclick=async()=>{const b=$("#pv-rewrite");b.disabled=true;b.textContent="Writing… (about 20 s)";try{const r=await api(`/api/shopify/copy/${PV}/rewrite`,{method:"POST"});$("#pv-title").value=r.title;$("#pv-desc").value=r.description;$("#pv-html").innerHTML=r.description;$("#pv-ed").textContent="AI draft";toast("New title & description written. Edit if needed, then Save reviewed copy.")}catch(x){toast(x.message)}finally{b.disabled=false;b.textContent="↻ Regenerate title & description"}};
 $("#ls-file").onchange=async e=>{const f=e.target.files[0];if(!f)return;const fd=new FormData();fd.append("file",f,f.name);try{const r=await api("/api/shopify/listing",{method:"POST",body:fd});toast(`Listing sheet loaded: ${r.products} products`);TAB="ready_in_sheet";load()}catch(x){toast(x.message)}e.target.value=""};
 $("#ls-clear").onclick=async()=>{await api("/api/shopify/listing",{method:"DELETE"});toast("Listing sheet removed");load()};
 $("#tpl-save").onclick=async()=>{await api("/api/shopify/template",{method:"PUT",body:{template:$("#tpl").value}});toast("Default template saved")};

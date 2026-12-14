@@ -1682,8 +1682,11 @@ def shopify_copy_rewrite(pid: int, u=Depends(need("editor"))):
     with SessionLocal() as s:
         p = s.get(Product, pid)
         lp = shopq._lp(s, (p.data or {}).get("lib_key")) if p else None
+        if lp is None and p is not None:              # recovered / older products: find it by its code
+            from .library import _index, resolve
+            lp, _ = resolve(p.code, _index(s))
         if lp is None:
-            raise HTTPException(404, "No Library product for this item")
+            raise HTTPException(404, "This product has no Library research to write from - research its code in the Library first")
         lp.data = {k: v for k, v in (lp.data or {}).items() if k != "copy_edited"}
         try:
             return {"ok": True, **shopq.prepare_copy(s, lp, force=True)}
