@@ -536,6 +536,14 @@ def _heal_needs_photo(s: Session) -> None:
     from .db import set_setting
     # one-time switch to the no-friction default for installs that saved the old "flagged" value, and release
     # anything already parked waiting for plan approval
+    # whenever plan approval is (back) on "Never", nothing may stay parked waiting for it
+    if get_setting(s, "plan_review", "never") == "never":
+        parked = list(s.scalars(select(Product).where(Product.stage == "plan")))
+        for p in parked:
+            p.stage, p.error = "queue", ""
+        if parked:
+            log(s, "system", f"Plan approval is 'Never': {len(parked)} product(s) waiting for it released")
+            s.commit()
     if not get_setting(s, "plan_review_v2", False):
         set_setting(s, "plan_review", "never")
         set_setting(s, "plan_review_v2", True)
