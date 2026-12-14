@@ -217,6 +217,12 @@ def images_for(p: Product) -> list[tuple[str, bytes, str]]:
         if sh.image_path and sh.status == "approved":
             alt = f"{p.name or p.code} | {SHOT_LABEL.get(sh.kind, sh.kind)}"
             out.append((f"{storage.safe(p.code)}_{sh.no}-{sh.kind}.jpg", storage.read(sh.image_path), alt[:500]))
+    for i, e in enumerate((p.data or {}).get("extras") or []):      # optional extra photos picked in the Studio
+        try:
+            out.append((f"{storage.safe(p.code)}_{5 + i}-extra.jpg", storage.read(e["path"]),
+                        f"{p.name or p.code} | Extra photo {i + 1}"[:500]))
+        except Exception:
+            continue
     return out
 
 
@@ -249,6 +255,8 @@ def plan(s: Session, p: Product, overwrite: bool = False, prov=None) -> dict:
             imgs = [sh for sh in p.shots if sh.image_path and sh.status == "approved"]
             on = {m.get("alt") for m in (cur.get("media") or {}).get("nodes", [])}
             new = [sh for sh in imgs if f"{p.name or p.code} | {SHOT_LABEL.get(sh.kind, sh.kind)}"[:500] not in on]
+            new += [e for i, e in enumerate((p.data or {}).get("extras") or [])
+                    if f"{p.name or p.code} | Extra photo {i + 1}"[:500] not in on]
             rows.append({"field": label, "current": f"{len(on)} image(s)", "proposed": f"+{len(new)} approved shot(s)",
                          "action": "add" if new else "same"})
             continue

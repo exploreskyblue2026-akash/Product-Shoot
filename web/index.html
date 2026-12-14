@@ -300,14 +300,17 @@ const JS=v=>Array.isArray(v)?v.map(x=>typeof x=="object"&&x?Object.values(x).fil
 let inspSig="";
 function renderInspect(){const b=$("#insp-body");if(!P){b.innerHTML="";inspSig="";return}
   if(b.contains(document.activeElement)&&document.activeElement.tagName=="TEXTAREA")return;   // don't wipe your edits
-  const T=P.trace||{photos:[],discarded:[],plan:null},sig=JSON.stringify([P.id,T,P.shots.map(s=>[s.prompt,s.override,s.sent,s.model])]);if(sig==inspSig)return;inspSig=sig;
+  const T=P.trace||{photos:[],discarded:[],plan:null},sig=JSON.stringify([P.id,T,P.extras,P.shots.map(s=>[s.prompt,s.override,s.sent,s.model])]);if(sig==inspSig)return;inspSig=sig;
   const sentAll=new Set(P.shots.flatMap(s=>s.sent||[]));
   const fig=(i,cls,cap)=>`<figure class="${cls}"><img src="${esc(i.src)}" alt="Input photo" loading="lazy" title="Click to enlarge" style="cursor:zoom-in" onclick="zoom(this.src,this.alt)">${cap}</figure>`;
   const pl=T.plan,ap=(pl&&pl.appearance)||{};
+  const XS=new Set((P.extras||[]).map(e=>e.image_id));
+  const xb=(i,html)=>html.replace(/<\/figure>$/,`<button class="btn sm" type="button" ${XS.has(i.id)?`data-unextra="${i.id}">✓ Extra image · remove`:`data-extra="${i.id}" title="Optional: add this photo to the Shopify listing after the 4 shots (fitted to 4:5)">+ Extra image`}</button></figure>`);
   b.innerHTML=`
+  ${(P.extras||[]).length?`<h3>Extra listing images (optional, pushed after the 4 shots)</h3><div class="ph">${P.extras.map(e=>`<figure><img src="${esc(e.url)}" alt="Extra listing image" style="cursor:zoom-in" onclick="zoom(this.src,this.alt)"><figcaption class="hint">${esc(e.how||"")}</figcaption><button class="btn sm" type="button" data-unextra="${e.image_id}">Remove</button></figure>`).join("")}</div>`:""}
   <div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0 2px"><label class="btn sm" style="cursor:pointer">⬆ Upload my own photo<input type="file" id="own-photo" accept="image/*" hidden></label><span class="hint">Optional: a clear photo of the real product. It becomes the main reference for every shot, then press Regenerate.</span></div>
   <h3>1 · Clustering: photos filed under this code</h3>
-  <div class="ph">${T.photos.map(i=>fig(i,sentAll.has(i.src)?"sent":"",`${esc(i.w)}×${esc(i.h)} · ${esc(i.angle||"no angle")}${i.primary?" · main":""}<br>${esc(i.source)}${i.sharpness!=null?" · sharp "+esc(i.sharpness):""}${i.flags&&i.flags.length?`<br>⚠ ${esc(i.flags.join(", "))}${i.override?" · using anyway":` <button class="btn sm" type="button" data-use-anyway="${i.id}">Use anyway</button>`}`:""}${sentAll.has(i.src)?"<br><b>sent to the image model</b>":""}<br><span title="${esc(i.name)}">${esc((i.name||"").split("/").pop().slice(0,34))}</span>`)).join("")||'<span class="hint">No library photos (added directly to the queue).</span>'}</div>
+  <div class="ph">${T.photos.map(i=>xb(i,fig(i,sentAll.has(i.src)?"sent":"",`${esc(i.w)}×${esc(i.h)} · ${esc(i.angle||"no angle")}${i.primary?" · main":""}<br>${esc(i.source)}${i.sharpness!=null?" · sharp "+esc(i.sharpness):""}${i.flags&&i.flags.length?`<br>⚠ ${esc(i.flags.join(", "))}${i.override?" · using anyway":` <button class="btn sm" type="button" data-use-anyway="${i.id}">Use anyway</button>`}`:""}${sentAll.has(i.src)?"<br><b>sent to the image model</b>":""}<br><span title="${esc(i.name)}">${esc((i.name||"").split("/").pop().slice(0,34))}</span>`))).join("")||'<span class="hint">No library photos (added directly to the queue).</span>'}</div>
   ${T.discarded.length?`<h3>Discarded for this code</h3><div class="ph">${T.discarded.map(i=>fig(i,"bad",`${esc(i.reason||"skipped")}<br><button class="btn sm" type="button" data-restore="${i.id}">Restore</button>`)).join("")}</div>`:""}
   <h3>2 · Analysis${pl?` · ${esc(pl.model||"")}${pl.approved?" · approved":pl.review?" · needs review":""}${pl.stale?" · photos changed, re-analyse":""}`:""}</h3>
   ${pl?`<dl class="facts"><dt>Product</dt><dd>${esc(JS(pl.identity))}</dd><dt>Colours</dt><dd>${esc(JS(ap.colours))}</dd><dt>Material</dt><dd>${esc(JS(ap.materials))} ${esc(ap.finish||"")}</dd>
@@ -376,6 +379,10 @@ $("#v2-codes-add").addEventListener("click",async()=>{const v=$("#v2-codes").val
     if(r.sent_to_library&&r.sent_to_library.length)bits.push(`${r.sent_to_library.length} sent to the Library for research first (${r.sent_to_library.join(", ")}) - they'll appear here once ready`);
     if(r.not_found&&r.not_found.length)bits.push(`not found: ${r.not_found.join(", ")}`);
     toast(bits.join(". ")||"Nothing to queue");await refresh()}catch(e){toast(e.message)}});
+document.addEventListener("click",async e=>{const a=e.target.closest("[data-extra],[data-unextra]");if(!a||!P)return;a.disabled=true;
+  try{if(a.dataset.extra){await api(`/api/products/${P.id}/extras`,{method:"POST",body:{image_id:+a.dataset.extra}});toast("Added as an extra listing image (fitted to 4:5)")}
+      else{await api(`/api/products/${P.id}/extras/${a.dataset.unextra}`,{method:"DELETE"});toast("Extra image removed")}
+      P=await api(`/api/products/${P.id}`);inspSig="";renderInspect()}catch(x){toast(x.message)}finally{a.disabled=false}});
 document.addEventListener("change",async e=>{if(e.target.id!="own-photo"||!e.target.files.length||!P)return;const fd=new FormData();fd.append("file",e.target.files[0]);
   try{await api(`/api/products/${P.id}/photo`,{method:"POST",body:fd});toast("Photo added as the main reference. Press Regenerate on the shots you want redone.");inspSig="";await refresh()}catch(x){toast(x.message)}finally{e.target.value=""}});
 ["#qf-stage","#qf-brand"].forEach(i=>$(i).addEventListener("change",()=>renderLeft()));

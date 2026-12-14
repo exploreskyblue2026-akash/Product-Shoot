@@ -1856,3 +1856,33 @@ def test_dbsync_backup_and_restore_roundtrip(monkeypatch, tmp_path):
     db.unlink()
     assert dbsync.restore_on_boot() == "restored"
     assert sqlite3.connect(db).execute("select v from x").fetchone()[0] == 42
+
+
+def test_own_photo_and_extra_images():
+    """Studio: upload our own photo (becomes the main reference) and add a raw photo as an optional extra image."""
+    c = client()
+    files = [("files", (p.name, p.read_bytes(), "image/jpeg")) for p in sorted(SAMPLES.iterdir())]
+    c.post("/api/sources/upload", files=files, data={"brand": "detect"})
+    st = c.get("/api/state").json()
+    q = next(x for x in st["queue"] + st["saved"] if x["code"] == "CAM-AOC-12")
+    sample = sorted(SAMPLES.iterdir())[0].read_bytes()
+    r = c.post(f"/api/products/{q['id']}/photo", files={"file": ("mine.jpg", sample, "image/jpeg")})
+    assert r.status_code == 200, r.text
+    with pipeline.SessionLocal() as s:
+        from app import library as lib
+        from sqlalchemy import select
+        p = s.get(pipeline.Product, q["id"])
+        key = (p.data or {}).get("lib_key")
+        mine = s.scalars(select(lib.LibImage).where(lib.LibImage.key == key, lib.LibImage.source == "manual")).all()
+        assert mine, "uploaded photo is filed under the product's code"
+        other = s.scalars(select(lib.LibImage).where(lib.LibImage.key == key)).first()
+        iid = other.id
+    r = c.post(f"/api/products/{q['id']}/extras", json={"image_id": iid})
+    assert r.status_code == 200, r.text
+    p = c.get(f"/api/products/{q['id']}").json()
+    assert len(p["extras"]) == 1
+    from PIL import Image
+    import io
+    img = c.get(p["extras"][0]["url"])
+    assert Image.open(io.BytesIO(img.content)).size == (1200, 1500)
+    assert c.delete(f"/api/products/{q['id']}/extras/{iid}").json()["extras"] == []

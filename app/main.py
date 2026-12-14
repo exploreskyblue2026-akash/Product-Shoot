@@ -271,7 +271,8 @@ def product(pid: int, u=Depends(need("viewer"))):
         if not p:
             raise HTTPException(404, "Product not found")
         shots = {sh.no: sh for sh in p.shots}
-        return {**product_brief(p), "raw": img_url(p.raw_path), "analysis": p.analysis, "data": p.data, "cost": round(p.cost, 3),
+        return {**product_brief(p), "raw": img_url(p.raw_path),
+                "extras": [{**e, "url": img_url(e["path"])} for e in ((p.data or {}).get("extras") or []) if e.get("path")], "analysis": p.analysis, "data": p.data, "cost": round(p.cost, 3),
                 "category": p.category_id, "shopify_id": p.shopify_id,
                 "shots": [{"no": no, "kind": (shots[no].kind if no in shots else kind),      # the label follows the stored shot
                            "status": shots[no].status if no in shots else "wait",
@@ -1078,6 +1079,42 @@ async def product_photo(pid: int, file: UploadFile = File(...), u=Depends(need("
     return {"ok": True}
 
 
+class ExtraIn(BaseModel):
+    image_id: int
+
+
+@app.post("/api/products/{pid}/extras")
+def product_extra_add(pid: int, body: ExtraIn, u=Depends(need("editor"))):
+    """Optional: use one of the product's raw photos as an extra listing image (fitted to 4:5, pushed after the 4 shots)."""
+    from .extras import fit_45
+    with SessionLocal() as s:
+        p, img = s.get(Product, pid), s.get(library.LibImage, body.image_id)
+        if not p or not img or not img.path:
+            raise HTTPException(404, "Photo not found")
+        ex = list((p.data or {}).get("extras") or [])
+        if any(e.get("image_id") == img.id for e in ex):
+            return {"ok": True, "extras": ex}
+        data, how = fit_45(storage.read(img.path))
+        rel = storage.save(f"final/{storage.safe(p.code)}/{storage.safe(p.code)}_extra-{img.id}.jpg", data)
+        ex.append({"image_id": img.id, "path": rel, "how": how})
+        p.data = {**(p.data or {}), "extras": ex}
+        log(s, u.email, f"Added an extra listing image to {p.code} ({how})")
+        s.commit()
+        return {"ok": True, "extras": ex}
+
+
+@app.delete("/api/products/{pid}/extras/{image_id}")
+def product_extra_remove(pid: int, image_id: int, u=Depends(need("editor"))):
+    with SessionLocal() as s:
+        p = s.get(Product, pid)
+        if not p:
+            raise HTTPException(404)
+        ex = [e for e in ((p.data or {}).get("extras") or []) if e.get("image_id") != image_id]
+        p.data = {**(p.data or {}), "extras": ex}
+        s.commit()
+        return {"ok": True, "extras": ex}
+
+
 class LinkIn(BaseModel):
     link: str
 
@@ -1651,6 +1688,8 @@ def shopify_preview(pid: int, overwrite: bool = False, u=Depends(need("editor"))
                 "edited": bool(((lp.data or {}).get("copy_edited") if lp else None))}
         imgs = [{"no": sh.no, "kind": sh.kind, "url": img_url(sh.image_path)}
                 for sh in sorted(p.shots, key=lambda x: x.no) if sh.image_path and sh.status == "approved"]
+        imgs += [{"no": 4 + i + 1, "kind": "extra photo", "url": img_url(e["path"])}
+                 for i, e in enumerate((p.data or {}).get("extras") or []) if e.get("path")]
         return {"code": p.code, "name": p.name, "found": pl["found"], "how": pl["how"], "rows": pl["rows"],
                 "copy": copy, "images": imgs}
 
