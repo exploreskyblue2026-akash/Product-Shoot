@@ -97,7 +97,11 @@ SCHEMA = {
                    "pattern": "what it is and where it sits", "printed_text": [{"text": "exact", "where": "", "style": ""}],
                    "logo": {"text": "", "form": "printed|embossed|patch|label", "where": ""}, "hardware": [""],
                    "order_of_items": "for sets: exact order, else empty"},
-    "size": {"dimensions": "W x H x D in cm", "estimated": True, "scale_hint": "e.g. fits in one hand",
+    "category": {"what_it_is": "in your own words, e.g. 'eraser - small hand-held school stationery' or 'trolley school bag - large luggage'",
+                 "used_for": "", "used_by": "", "held_or_placed": "held in one hand / used on a desk / worn / carried"},
+    "size": {"dimensions": "W x H x D in cm", "source": "measured | listed | estimated",
+             "measured_from": "which photo/page the numbers came from, or ''",
+             "size_class": "XS | S | M | L | XL", "estimated": True, "scale_hint": "e.g. fits in one hand",
              "vs_hand": "e.g. as long as an adult palm (about 9 cm), a pen ~14 cm is 3/4 of an adult hand's length",
              "vs_props": "true size next to its props, e.g. half the width of an A5 notebook, same length as a pencil"},
     "signature_props": [{"item": "", "material": "", "colour": "", "size_vs_product": ""}],
@@ -179,13 +183,28 @@ Do this in order and return ONE JSON object exactly in the schema at the end (th
    with the label faces the camera and its text reads upright. If the physics do not work, change the placement.
    AUDIENCE: read the age and life stage from colours, print, size, design and price; their world, the props they own
    and a banned list (e.g. laptop and coffee cup for a kids' bag).
-7c. SIZE AND PROPORTION - the product's REAL size decides how big it looks next to everything else. Get W x H x D
-   in cm from the official page / store text / sheet first; otherwise estimate it from known parts (a pencil ~17.5 cm,
+7b2. CATEGORY - say what the product really is in your own words (category.what_it_is), what it is used for, by
+   whom, and whether it is held, placed on a desk, worn or carried. Do not force it into a fixed list and do not
+   describe only its design or brand: an eraser is "a small hand-held eraser for pencil marks", a trolley bag is "a
+   large wheeled school bag". This decides its size class and how it is staged.
+7c. SIZE AND PROPORTION - the product's REAL size decides how big it looks next to everything else. Find W x H x D in
+   cm in this order and set size.source:
+   (1) "measured": LOOK AT EVERY INPUT PHOTO for a size drawing, ruler, dimension lines or printed measurements
+       (e.g. "6.2 cm", "30 x 40 cm", arrows with numbers, a packaging size table) - read the numbers from it and
+       say which photo in size.measured_from. This beats every other source.
+   (2) "listed": a size in the official page / store text / sheet.
+   (3) "estimated": otherwise estimate from the category and known parts.
+   Then set size.size_class from the real size, flexibly (a guide, not a rule): XS under ~7 cm (eraser, sharpener,
+   glue stick, clip); S ~7-20 cm (pen, pencil, scissors, small pouch, A6 notebook); M ~20-35 cm (A5/A4 notebook,
+   pencil case, file, lunch box); L ~35-60 cm (backpack, art board, desk organiser set); XL over ~60 cm (trolley
+   bag, easel). Something in between takes the nearer class. Estimating helpers: (a pencil ~17.5 cm,
    an eraser ~4-6 cm, a ballpoint ~14 cm, an A4 sheet 21 x 29.7 cm, an A5 notebook 14.8 x 21 cm, an adult hand ~18-19 cm
    long with the palm ~8-9 cm wide, a child's hand ~13-15 cm). Fill size.vs_hand and size.vs_props. In every shot,
    every prop's size_vs_product and every hand must respect these true ratios: a small eraser must look small in a
    hand and next to a notebook, never giant. A close hero is framed by moving the camera closer, NEVER by enlarging
-   the product relative to its props, surface texture or hands.
+   the product relative to its props, surface texture or hands. Frame by size class: an XS/S product fills at most
+   about a third of the frame next to a hand, pencil or notebook (the camera may come close, the props stay their
+   real size); M fills about half; L/XL products are shown whole in their real setting.
 8. SHOT PLANS - plan the 4 listing shots (order: hero, lifestyle, use_case, detail) for THIS product, following the studio rules and shot rules below and the brand
    rules. Every shot has props (hero: {hero_props}). The DETAIL shot is NOT a plain zoom: show the most important hero
    feature in a way that explains it (e.g. a fountain-pen nib writing, a multi-tool opened out, the tips of a colour set in
@@ -288,7 +307,7 @@ def _brand(s: Session, lp: LibProduct) -> tuple[str, dict]:
     return "\n".join(lines), d
 
 
-def photos_for(s: Session, key: str, limit: int = 6) -> list[LibImage]:
+def photos_for(s: Session, key: str, limit: int = 8) -> list[LibImage]:
     from .connectors.mirror import restore
     imgs = [i for i in s.scalars(select(LibImage).where(LibImage.key == key, LibImage.dup_of.is_(None)))
             if not (i.meta or {}).get("discarded") and i.cut_status != "skip" and (i.meta or {}).get("kit") in (None, "approved")]
@@ -563,10 +582,13 @@ def render(plan: dict, kind: str, static: str, anchored: bool, approved_facts: s
         f"HANDS / PEOPLE: {sh['hands']}." if sh.get("hands") and str(sh["hands"]).lower() not in ("none", "no", "") else "HANDS / PEOPLE: none.",
         ("TRUE SIZE (keep real proportions): " + "; ".join(x for x in (
             f"{size.get('dimensions', '')}{' (approx.)' if size.get('estimated') else ''}" if size.get("dimensions") else "",
+            f"size class {size.get('size_class')}" if size.get("size_class") else "",
+            f"it is {(plan.get('category') or {}).get('what_it_is')}" if isinstance(plan.get("category"), dict)
+            and (plan.get("category") or {}).get("what_it_is") else "",
             size.get("scale_hint"), size.get("vs_hand"), size.get("vs_props")) if x)
          + ". Props, surface texture and any hand stay at their real size (adult hand ~18-19 cm long, palm ~8-9 cm wide);"
            " never enlarge the product relative to them - frame it closer with the camera instead.")
-        if any(size.get(k) for k in ("dimensions", "scale_hint", "vs_hand", "vs_props")) else "",
+        if any(size.get(k) for k in ("dimensions", "scale_hint", "vs_hand", "vs_props", "size_class")) else "",
         ("BRAND HERO SCENE (MANDATORY): " + (plan.get("_brand") or {})["hero_scene"]
          + ". A real, lived-in place photographed on location, not a studio sweep.")
         if kind == "hero" and (plan.get("_brand") or {}).get("hero_scene") else "",
@@ -653,11 +675,19 @@ def colour_check(img_bytes: bytes, plan: dict, tolerance: int = 70) -> tuple[boo
     return False, f"none of the locked colours ({', '.join(colours)}) appear anywhere in the generated image"
 
 
+def _size_fact(plan: dict) -> str:
+    z = plan.get("size") or {}
+    bits = [z.get("dimensions"), z.get("size_class"), z.get("vs_hand"), z.get("vs_props")]
+    bits = [str(b) for b in bits if b]
+    return ("real size: " + "; ".join(bits) + (" (measured)" if z.get("source") == "measured" else " (estimated)")) if bits else ""
+
+
 def qc_facts(plan: dict) -> str:
     ap = plan.get("appearance") or {}
     t = [x.get("text", "") if isinstance(x, dict) else str(x) for x in ap.get("printed_text") or []]
     bits = [f"printed text: {', '.join(x for x in t if x)}" if t else "",
             f"logo: {(ap.get('logo') or {}).get('text', '')} at {(ap.get('logo') or {}).get('where', '')}" if (ap.get("logo") or {}).get("text") else "",
             f"item count: {(plan.get('identity') or {}).get('item_count')}",
-            f"must keep: {_j(plan.get('must_keep'))}" if plan.get("must_keep") else ""]
+            f"must keep: {_j(plan.get('must_keep'))}" if plan.get("must_keep") else "",
+            _size_fact(plan)]
     return "; ".join(b for b in bits if b)

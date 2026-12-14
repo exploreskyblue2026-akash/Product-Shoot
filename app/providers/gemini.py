@@ -12,7 +12,7 @@ MODEL_VISION = model_name(_MV)
 from ..secrets import get_secret
 
 QC_CHECKS = ["shape_match", "colour_match", "label_text", "soft_light", "attention_70_30",
-             "props_ok", "no_artifacts", "margin_ok"]
+             "props_ok", "no_artifacts", "margin_ok", "true_size"]
 
 
 def _mime(data: bytes) -> str:
@@ -362,11 +362,15 @@ class GeminiProvider:
             "You are a strict QC reviewer for e-commerce product photos. Image 1 is the real product, image 2 is the generated "
             f"shot ({shot['kind']}). Check each item and return ONLY JSON: "
             '{"checks":{"shape_match":bool,"colour_match":bool,"label_text":bool,"soft_light":bool,"attention_70_30":bool,'
-            '"props_ok":bool,"no_artifacts":bool,"margin_ok":bool},"reasons":{"<failed check>":"short reason"}}. '
+            '"props_ok":bool,"no_artifacts":bool,"margin_ok":bool,"true_size":bool},"reasons":{"<failed check>":"short reason"}}. '
             "shape_match: same shape, proportions and item count. colour_match: same product colours. label_text: logo and "
             "printed text identical, nothing invented. soft_light: no hard shadows, hot spots or direct-sun look. "
             "attention_70_30: product is the clear focal point. props_ok: at most 5 props, none branded, realistic scale. "
-            "no_artifacts: no extra text, watermark, warped hands or geometry. margin_ok: product not cropped, clear margin."
+            "no_artifacts: no extra text, watermark, warped hands or geometry. margin_ok: product not cropped, clear margin. "
+            "true_size: the product looks its REAL size next to everything around it - hands, pencils, notebooks, "
+            "table texture and other props are at their real-world size and the product is not enlarged or shrunk "
+            "against them (a 5 cm eraser must look small in a hand, never as big as a bottle). Use the real size given "
+            "in the product facts when present; otherwise judge from everyday objects in the scene."
         )
         if shot.get("sheet"):
             prompt += ("\nNOTE: image 1 is a SHEET of reference photos of the real product placed side by side (several views); "

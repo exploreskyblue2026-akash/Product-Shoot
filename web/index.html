@@ -258,7 +258,7 @@ body{margin:0}[hidden]{display:none!important}
 <script>
 (function(){
 const KLBL={hero:"Hero",lifestyle:"Lifestyle",use_case:"Use case",detail:"Detail"};const LBL=s=>KLBL[(s||{}).kind]||"Shot";
-const QCL={product_exact:"Real product (not redrawn)",shape_match:"Shape match",colour_match:"Colour match",label_text:"Label text",soft_light:"Soft light only",attention_70_30:"70 / 30 focus",props_ok:"Props ≤ 5, odd",no_artifacts:"No artefacts",margin_ok:"Margin ≥ 8%"};
+const QCL={product_exact:"Real product (not redrawn)",shape_match:"Shape match",colour_match:"Colour match",label_text:"Label text",soft_light:"Soft light only",attention_70_30:"70 / 30 focus",props_ok:"Props ≤ 5, odd",no_artifacts:"No artefacts",margin_ok:"Margin ≥ 8%",true_size:"True size vs props/hand"};
 const TYPE={drive:["Drive folder link","https://drive.google.com/drive/folders/…",0],catalogue:["Catalogue PDF link (or drop the PDF)","https://brand.com/catalogue.pdf",1],files:["","",0],sheet:["Sheet link","https://docs.google.com/spreadsheets/d/…",2],shopify:["Store (leave blank to use the connected store)","",3],url:["Product page link","https://…",1]};
 const IC={drive:'<path d="M8 3h8l6 11-4 7H6l-4-7z"/>',catalogue:'<path d="M4 4h10a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/>',files:'<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',sheet:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>',shopify:'<path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/>',url:'<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1"/>'};
 const $=s=>document.querySelector(s);
