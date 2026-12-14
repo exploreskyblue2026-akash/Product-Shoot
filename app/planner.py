@@ -243,6 +243,21 @@ def static_rules(s: Session) -> str:
     return own or DEFAULT_STATIC
 
 
+def _cards(d: dict) -> dict:
+    """A brand's shot cards as {kind: card-dict}. Brand rows edited by hand / imported can hold them as JSON text or
+    other junk - never let that crash a product's analysis."""
+    v = (d or {}).get("shots")
+    if isinstance(v, str):
+        try:
+            import json as _j
+            v = _j.loads(v)
+        except Exception:
+            v = None
+    if not isinstance(v, dict):
+        return {}
+    return {k: c for k, c in v.items() if isinstance(c, dict)}
+
+
 def _brand(s: Session, lp: LibProduct) -> tuple[str, dict]:
     from .brands import brand_key_for, brand_rows
     rows = brand_rows(s)
@@ -259,7 +274,7 @@ def _brand(s: Session, lp: LibProduct) -> tuple[str, dict]:
                    ("golden_style", "Look of our approved shots")):
         if d.get(k) not in (None, "", "-"):
             lines.append(f"{lbl}: {d[k]}")
-    for kind, card in ((d.get("shots") or {}).items()):
+    for kind, card in _cards(d).items():
         if (card or {}).get("mode") == "custom":
             # "angle: auto" (the default) means "let the per-product analysis decide from the product's own
             # physical form" - it is deliberately never forwarded as an instruction, even when other fields on
@@ -304,7 +319,7 @@ def make_plan(s: Session, key: str, prov, charge=None) -> dict:
              "skyblue_store": {"title": (ld.get("store") or {}).get("title", ""), "description": ld.get("store_description", "")}}
     busy = any(w in (lp.name or "").lower() for w in ("set", " x", "pack", "assorted", "colours", "colors"))
     _, bd0 = _brand(s, lp)
-    hero_card = ((bd0.get("shots") or {}).get("hero") or {})
+    hero_card = _cards(bd0).get("hero") or {}
     if hero_card.get("props"):
         hero_props = f"the brand's hero props ({hero_card['props']}) - all of them, arranged around the product"
     elif bd0.get("signature_props"):
@@ -319,7 +334,7 @@ def make_plan(s: Session, key: str, prov, charge=None) -> dict:
     plan, used = prov.plan_product([storage.read(i.path) for i in imgs], prompt, model)
     _, bd = _brand(s, lp)
     plan["_brand"] = {k: bd.get(k) for k in ("brand_name", "palette_hex", "hero_backdrop", "mood_override") if bd.get(k)}
-    hc = ((bd.get("shots") or {}).get("hero") or {})
+    hc = _cards(bd).get("hero") or {}
     if hc.get("scene") or hc.get("background"):
         plan["_brand"]["hero_scene"] = "; ".join(x for x in (hc.get("scene"), hc.get("background")) if x)
     if charge:

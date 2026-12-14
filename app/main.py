@@ -582,6 +582,16 @@ def lib_put(table: str, key: str, row: dict, u=Depends(need("admin"))):
     if table not in LIB_TABLES:
         raise HTTPException(404)
     row[LIB_TABLES[table]] = key
+    if table == "brands" and "shots" in row and not isinstance(row["shots"], dict):
+        # the generic table editor sends every field as text: keep shot cards as cards, never as a string
+        try:
+            v = json.loads(row["shots"]) if isinstance(row["shots"], str) else None
+        except Exception:
+            v = None
+        if isinstance(v, dict):
+            row["shots"] = v
+        else:
+            row.pop("shots")
     with SessionLocal() as s:
         r = s.scalars(select(LibraryRow).where(LibraryRow.table == table, LibraryRow.key == key)).first()
         if r:
