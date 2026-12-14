@@ -239,6 +239,12 @@ def process(pid: int, only: list[int] | None = None):
         kept = [r["path"] for r in sorted(lib.refs_with_angles(s, key, 6),
                                           key=lambda r: ({"store": 0, "website": 1}.get(src_of.get(r["path"]), 2),
                                                          rank.get(r["angle"] or "", 5)))]
+        # a photo the team uploaded for this product in the Studio always leads: it is the main reference for every shot
+        mine = [i.path for i in s.scalars(select(lib.LibImage).where(
+            lib.LibImage.key == key, lib.LibImage.source == "manual", lib.LibImage.dup_of.is_(None))
+            .order_by(lib.LibImage.id.desc())) if i.path]
+        if mine:
+            kept = [mine[0]] + [k for k in kept if k != mine[0]]
         if not kept:
             p.stage, p.error = "needs_photo", "No usable photo in the Library for this code"
             s.commit()
@@ -252,7 +258,7 @@ def process(pid: int, only: list[int] | None = None):
                 return None
             return img.path if img is not None and img.path in kept else None
         best = _rel(plan.get("best_reference"))
-        if best:
+        if best and not mine:
             kept = [best] + [k for k in kept if k != best]
         plan_refs = {k: _rel(((plan.get("shots") or {}).get(k) or {}).get("reference_photo")) for k in SHOT_NAMES.values()}
         approved = ""
@@ -291,7 +297,7 @@ def process(pid: int, only: list[int] | None = None):
                     hero_ref = storage.read(h.image_path)
                 except Exception:
                     hero_ref = None
-            main_rel = plan_refs.get(sh.kind) or kept[0]
+            main_rel = mine[0] if mine else (plan_refs.get(sh.kind) or kept[0])
             shot_raw = storage.read(main_rel)
             extra_rels, refs = [k for k in kept if k != main_rel], []
             for rel in extra_rels:

@@ -1049,6 +1049,33 @@ async def library_upload(files: list[UploadFile] = File(...), u=Depends(need("ed
     return {"ok": True}
 
 
+@app.post("/api/products/{pid}/photo")
+async def product_photo(pid: int, file: UploadFile = File(...), u=Depends(need("editor"))):
+    """Studio: upload our own clear photo of this product. It becomes the main reference for every shot from the
+    next generation, and the analysis is refreshed with it."""
+    data = await file.read()
+    with SessionLocal() as s:
+        p = s.get(Product, pid)
+        if not p:
+            raise HTTPException(404)
+        key = (p.data or {}).get("lib_key") or ""
+        if not key:
+            from .library import _index, resolve
+            lp, _ = resolve(p.code, _index(s))
+            key = lp.key if lp else ""
+        if not key:
+            raise HTTPException(400, "This product is not linked to a Library code, so the photo has nowhere to go")
+        img = library.add_image(s, data, f"studio-upload-{p.code}-{file.filename or 'photo.jpg'}", source="manual", key=key)
+        if img is None:
+            raise HTTPException(400, "That file is not a usable image (too small or not a picture)")
+        img.meta = {**(img.meta or {}), "manual": True, "by": u.email}
+        if img.dup_of:                     # the same picture already exists: still make this the leading one
+            img.dup_of = None
+        log(s, u.email, f"Uploaded own photo for {p.code}")
+        s.commit()
+    return {"ok": True}
+
+
 class LinkIn(BaseModel):
     link: str
 
