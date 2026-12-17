@@ -187,5 +187,6 @@ $("#ls-clear").onclick=async()=>{await api("/api/shopify/listing",{method:"DELET
 $("#tpl-save").onclick=async()=>{await api("/api/shopify/template",{method:"PUT",body:{template:$("#tpl").value}});toast("Default template saved")};
 load().catch(e=>toast(e.message));
 </script>
+<script src="/zoom.js"></script>
 </body>
 </html>

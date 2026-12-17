@@ -83,6 +83,17 @@ button.li{cursor:pointer}button.li:hover{border-color:var(--azure)}
 .progress i{display:block;height:100%;background:var(--azure);transition:width .4s}
 
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.zoomi{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.6);color:#fff;border-radius:6px;padding:2px 7px;font-size:15px;cursor:zoom-in}
+.zones{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:6px 0 10px}
+.zone{border:1.5px dashed #3a4660;border-radius:10px;padding:8px;min-height:120px;display:flex;flex-direction:column}
+.zone.over{border-color:#3b82f6;background:rgba(59,130,246,.08)}
+.zh{display:flex;justify-content:space-between;gap:4px;font-size:12px;margin-bottom:6px}
+.zp{display:flex;flex-wrap:wrap;gap:6px;flex:1}
+.zt{position:relative;width:64px}.zt img{width:64px;height:80px;object-fit:cover;border-radius:6px;cursor:zoom-in;display:block}
+.zt em{position:absolute;left:2px;bottom:2px;font-size:10px;background:#3b82f6;color:#fff;padding:0 4px;border-radius:4px;font-style:normal}
+.zx{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:0;background:#ef4444;color:#fff;cursor:pointer;line-height:18px;padding:0}
+[data-drag]{cursor:grab}
+@media (max-width:900px){.zones{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .topgrid{display:flex;gap:14px;align-items:flex-start}
 .gallery{--gh:min(74vh,820px);display:grid;grid-template-columns:auto auto;grid-template-rows:repeat(3,calc((var(--gh) - 20px)/3));gap:10px;flex:none}
 .gallery .shot{height:100%;width:auto}
@@ -300,13 +311,20 @@ const JS=v=>Array.isArray(v)?v.map(x=>typeof x=="object"&&x?Object.values(x).fil
 let inspSig="";
 function renderInspect(){const b=$("#insp-body");if(!P){b.innerHTML="";inspSig="";return}
   if(b.contains(document.activeElement)&&document.activeElement.tagName=="TEXTAREA")return;   // don't wipe your edits
-  const T=P.trace||{photos:[],discarded:[],plan:null},sig=JSON.stringify([P.id,T,P.extras,P.shots.map(s=>[s.prompt,s.override,s.sent,s.model])]);if(sig==inspSig)return;inspSig=sig;
+  const T=P.trace||{photos:[],discarded:[],plan:null},sig=JSON.stringify([P.id,T,P.extras,P.shot_refs,P.shots.map(s=>[s.prompt,s.override,s.sent,s.model])]);if(sig==inspSig)return;inspSig=sig;
   const sentAll=new Set(P.shots.flatMap(s=>s.sent||[]));
   const fig=(i,cls,cap)=>`<figure class="${cls}"><img src="${esc(i.src)}" alt="Input photo" loading="lazy" title="Click to enlarge" style="cursor:zoom-in" onclick="zoom(this.src,this.alt)">${cap}</figure>`;
   const pl=T.plan,ap=(pl&&pl.appearance)||{};
   const XS=new Set((P.extras||[]).map(e=>e.image_id));
-  const xb=(i,html)=>html.replace(/<\/figure>$/,`<button class="btn sm" type="button" ${XS.has(i.id)?`data-unextra="${i.id}">✓ Extra image · remove`:`data-extra="${i.id}" title="Optional: add this photo to the Shopify listing after the 4 shots (fitted to 4:5)">+ Extra image`}</button></figure>`);
-  b.innerHTML=`
+  const xb=(i,html)=>html.replace(/^<figure /,`<figure draggable="true" data-drag="${i.id}" title="Drag onto a shot box above to use it for that shot" `).replace(/<\/figure>$/,`<button class="btn sm" type="button" ${XS.has(i.id)?`data-unextra="${i.id}">✓ Extra image · remove`:`data-extra="${i.id}" title="Optional: add this photo to the Shopify listing after the 4 shots (fitted to 4:5)">+ Extra image`}</button></figure>`);
+  const SK=[["hero","1 · Hero"],["lifestyle","2 · Lifestyle"],["use_case","3 · Use case"],["detail","4 · Detail"]],SR=P.shot_refs||{};
+  const zones=`<h3>Photos each shot copies <span class="hint">· drag photos from below into a box (first = main), × to remove, or drop a new file</span></h3>
+  <div class="zones">${SK.map(([k,l])=>{const z=SR[k]||{photos:[],how:"auto"};return `<div class="zone" data-zone="${k}" aria-label="Photos for ${l}">
+    <div class="zh"><b>${l}</b><span class="hint">${z.how=="yours"?"your pick":z.how=="research"?"research's pick":"automatic"}</span></div>
+    <div class="zp">${z.photos.map((ph,ix)=>`<span class="zt" draggable="true" data-drag="${ph.id}" data-from="${k}"><img src="${esc(ph.url)}" alt="Photo ${ix+1} for ${l}" onclick="zoom(this.src,this.alt)">${ix==0?'<em>main</em>':''}<button type="button" class="zx" data-zrm="${k}:${ph.id}" aria-label="Remove from ${l}">×</button></span>`).join("")||'<span class="hint">drop photos here</span>'}</div>
+    <label class="btn sm" style="cursor:pointer;margin-top:4px">+ New photo<input type="file" accept="image/*" hidden data-zup="${k}"></label>
+    ${z.how=="yours"?`<button type="button" class="btn sm" data-zreset="${k}" style="margin-top:4px">Use research's pick</button>`:""}</div>`}).join("")}</div>`;
+  b.innerHTML=`${zones}
   ${(P.extras||[]).length?`<h3>Extra listing images (optional, pushed after the 4 shots)</h3><div class="ph">${P.extras.map(e=>`<figure><img src="${esc(e.url)}" alt="Extra listing image" style="cursor:zoom-in" onclick="zoom(this.src,this.alt)"><figcaption class="hint">${esc(e.how||"")}</figcaption><button class="btn sm" type="button" data-unextra="${e.image_id}">Remove</button></figure>`).join("")}</div>`:""}
   <div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0 2px"><label class="btn sm" style="cursor:pointer">⬆ Upload my own photo<input type="file" id="own-photo" accept="image/*" hidden></label><span class="hint">Optional: a clear photo of the real product. It becomes the main reference for every shot, then press Regenerate.</span></div>
   <h3>1 · Clustering: photos filed under this code</h3>
@@ -330,7 +348,7 @@ function renderStage(){
   const st={queue:["Waiting in queue","mute"],needs_photo:["Waiting for a photo","mute"],gen:["Generating "+P.done+"/"+(P.v2&&P.shots_wanted.length?P.shots_wanted.length:4),"info"],review:["Needs your approval","warn"],plan:["Shot plan needs approval in the Library","warn"],saved:["Approved · saved","ok"],error:["Stopped: "+(P.error||"error").slice(0,80),"bad"]}[P.stage]||["—","mute"];
   $("#p-state").className="chip "+st[1];$("#p-state").textContent=st[0];
   const g=$("#gallery");const html=P.shots.map((s,i)=>{const ready=!!s.image;const flag=s.status=="pass"?["ok","QC pass"]:s.status=="fail"?["bad","QC fail"]:s.status=="approved"?["info","Approved"]:s.status=="unchecked"?["warn","Check by eye"]:null;
-    return `<button type="button" class="shot p${i}${s.status=="gen"?" gen":""}" data-shot="${i}" aria-pressed="${i===sel}" aria-label="Shot ${i+1} ${LBL(s)}">${ready?`<img src="${esc(s.image)}" alt="${LBL(s)} shot of ${esc(P.name)}" loading="lazy">`:`<span class="ph"><b>${LBL(s)}</b><span>${s.status=="gen"?"Generating…":P.v2&&P.shots_wanted.length&&!P.shots_wanted.includes(i+1)?"Not requested in shoot sheet":"Not generated yet"}</span></span>`}<span class="cap"><span>${i+1} · ${LBL(s)}</span>${i==0?"<span>4:5 · 1200×1500</span>":""}</span>${flag?`<span class="flag chip ${flag[0]}">${flag[1]}</span>`:""}</button>`}).join("");
+    return `<button type="button" class="shot p${i}${s.status=="gen"?" gen":""}" data-shot="${i}" aria-pressed="${i===sel}" aria-label="Shot ${i+1} ${LBL(s)}">${ready?`<img src="${esc(s.image)}" alt="${LBL(s)} shot of ${esc(P.name)}" loading="lazy">`:`<span class="ph"><b>${LBL(s)}</b><span>${s.status=="gen"?"Generating…":P.v2&&P.shots_wanted.length&&!P.shots_wanted.includes(i+1)?"Not requested in shoot sheet":"Not generated yet"}</span></span>`}<span class="cap"><span>${i+1} · ${LBL(s)}</span>${i==0?"<span>4:5 · 1200×1500</span>":""}</span>${flag?`<span class="flag chip ${flag[0]}">${flag[1]}</span>`:""}${ready?'<span class="zoomi" title="Enlarge" aria-hidden="true">⤢</span>':""}</button>`}).join("");
   if(g.dataset.sig!==html){g.innerHTML=html;g.dataset.sig=html}
   const s=P.shots[sel];$("#qc-shot").textContent=(sel+1)+" "+LBL(s);
   const c=(s.qc&&s.qc.checks)||null,why=(s.qc&&s.qc.reasons)||{};
@@ -362,7 +380,9 @@ document.addEventListener("click",async e=>{
   const ua=e.target.closest("[data-use-anyway]");if(ua){try{await api(`/api/library/images/${ua.dataset.useAnyway}`,{method:"POST",body:{action:"use_anyway"}});inspSig="";toast("Using this photo despite the warning");await refresh()}catch(x){toast(x.message)}return}
   const rm=e.target.closest("[data-remove]");if(rm){e.preventDefault();try{await api(`/api/products/${rm.dataset.remove}`,{method:"DELETE"});if(cur==+rm.dataset.remove){cur=null;P=null}toast("Removed from the queue");await refresh()}catch(x){toast(x.message)}return}
   const l=e.target.closest(".li[data-id]");if(l){cur=+l.dataset.id;sel=0;refresh();if(innerWidth<=900)$("#top").scrollIntoView({behavior:"smooth"});return}
-  const sh=e.target.closest(".shot");if(sh){sel=+sh.dataset.shot;$("#gallery").dataset.sig="";renderStage();return}
+  const sh=e.target.closest(".shot");if(sh){const n=+sh.dataset.shot,im=sh.querySelector("img");
+    if(e.target.closest(".zoomi")||(n===sel&&im)){if(im)zoom(im.src,im.alt);return}   // click the selected shot (or ⤢) to enlarge
+    sel=n;$("#gallery").dataset.sig="";renderStage();return}
   const a=e.target.closest("[data-act]");if(a&&!a.disabled)act(a.dataset.act)});
 async function setAuto(body){try{await api("/api/autopilot",{method:"POST",body});await refresh()}catch(e){toast(e.message)}}
 $("#ap").addEventListener("click",()=>{const on=$("#ap").getAttribute("aria-checked")!=="true";setAuto({autopilot:on});toast(on?"Autopilot on":"Autopilot off")});
@@ -379,6 +399,20 @@ $("#v2-codes-add").addEventListener("click",async()=>{const v=$("#v2-codes").val
     if(r.sent_to_library&&r.sent_to_library.length)bits.push(`${r.sent_to_library.length} sent to the Library for research first (${r.sent_to_library.join(", ")}) - they'll appear here once ready`);
     if(r.not_found&&r.not_found.length)bits.push(`not found: ${r.not_found.join(", ")}`);
     toast(bits.join(". ")||"Nothing to queue");await refresh()}catch(e){toast(e.message)}});
+const zoneIds=k=>((P.shot_refs||{})[k]||{photos:[]}).photos.map(x=>x.id);
+async function setZone(k,ids){try{const r=await api(`/api/products/${P.id}/shot-refs`,{method:"PUT",body:{kind:k,ids}});P.shot_refs=r.shot_refs;inspSig="";renderInspect();toast("Saved. Press Regenerate on that shot to use these photos.")}catch(x){toast(x.message)}}
+document.addEventListener("dragstart",e=>{const d=e.target.closest&&e.target.closest("[data-drag]");if(!d)return;e.dataTransfer.setData("text/plain",JSON.stringify({id:+d.dataset.drag,from:d.dataset.from||""}));e.dataTransfer.effectAllowed="copyMove"});
+document.addEventListener("dragover",e=>{const z=e.target.closest&&e.target.closest("[data-zone]");if(!z)return;e.preventDefault();z.classList.add("over")});
+document.addEventListener("dragleave",e=>{const z=e.target.closest&&e.target.closest("[data-zone]");if(z)z.classList.remove("over")});
+document.addEventListener("drop",async e=>{const z=e.target.closest&&e.target.closest("[data-zone]");if(!z||!P)return;e.preventDefault();z.classList.remove("over");const k=z.dataset.zone;
+  if(e.dataTransfer.files&&e.dataTransfer.files.length){return zoneUpload(k,e.dataTransfer.files[0])}
+  let d;try{d=JSON.parse(e.dataTransfer.getData("text/plain"))}catch{return}if(!d||!d.id)return;
+  const ids=[...zoneIds(k).filter(x=>x!=d.id),d.id];await setZone(k,ids.slice(-3));
+  if(d.from&&d.from!=k)await setZone(d.from,zoneIds(d.from).filter(x=>x!=d.id))});
+async function zoneUpload(k,f){const fd=new FormData();fd.append("file",f);try{const r=await api(`/api/products/${P.id}/shot-photo/${k}`,{method:"POST",body:fd});P.shot_refs=r.shot_refs;inspSig="";renderInspect();toast("New photo added to that shot. Press Regenerate on it.")}catch(x){toast(x.message)}}
+document.addEventListener("change",e=>{if(e.target.dataset&&e.target.dataset.zup&&e.target.files.length&&P){zoneUpload(e.target.dataset.zup,e.target.files[0]);e.target.value=""}});
+document.addEventListener("click",async e=>{const r=e.target.closest("[data-zrm],[data-zreset]");if(!r||!P)return;
+  if(r.dataset.zreset)return setZone(r.dataset.zreset,[]);const [k,id]=r.dataset.zrm.split(":");await setZone(k,zoneIds(k).filter(x=>x!=+id))});
 document.addEventListener("click",async e=>{const a=e.target.closest("[data-extra],[data-unextra]");if(!a||!P)return;a.disabled=true;
   try{if(a.dataset.extra){await api(`/api/products/${P.id}/extras`,{method:"POST",body:{image_id:+a.dataset.extra}});toast("Added as an extra listing image (fitted to 4:5)")}
       else{await api(`/api/products/${P.id}/extras/${a.dataset.unextra}`,{method:"DELETE"});toast("Extra image removed")}
@@ -425,5 +459,6 @@ function zoom(src,alt){let z=document.getElementById("zoom");
     z.onclick=()=>z.style.display="none";document.addEventListener("keydown",e=>{if(e.key=="Escape")z.style.display="none"});document.body.appendChild(z)}
   z.querySelector("img").src=src;z.querySelector(".zc").textContent=alt||"";z.style.display="flex"}
 </script>
+<script src="/zoom.js"></script>
 </body>
 </html>

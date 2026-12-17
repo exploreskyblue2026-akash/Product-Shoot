@@ -127,5 +127,6 @@ $("#add").onclick=async()=>{const name=prompt("Brand name (as on the product / m
   try{await api(`/api/admin/library/brands/${key}`,{method:"PUT",body:{brand_name:name,detect_keywords:name.toLowerCase(),origin,website,status:"added in tool"}});location.href="/brands/"+key}catch(x){toast(x.message)}};
 load().catch(e=>toast(e.message));
 </script>
+<script src="/zoom.js"></script>
 </body>
 </html>

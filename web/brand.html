@@ -219,5 +219,6 @@ $("#send").onclick=async()=>{try{const r=await api(`/api/brands/${encodeURICompo
 let st=null;$("#search").addEventListener("input",()=>{clearTimeout(st);st=setTimeout(load,300)});
 load().catch(e=>toast(e.message));
 </script>
+<script src="/zoom.js"></script>
 </body>
 </html>

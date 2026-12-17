@@ -127,6 +127,11 @@ def login_page():
     return FileResponse(config.WEB_DIR / "login.html")
 
 
+@app.get("/zoom.js")
+def zoom_js():
+    return FileResponse(config.WEB_DIR / "zoom.js", media_type="application/javascript")
+
+
 @app.get("/studio.css")
 def css():
     return FileResponse(config.WEB_DIR / "studio.css", media_type="text/css")
@@ -271,7 +276,7 @@ def product(pid: int, u=Depends(need("viewer"))):
         if not p:
             raise HTTPException(404, "Product not found")
         shots = {sh.no: sh for sh in p.shots}
-        return {**product_brief(p), "raw": img_url(p.raw_path),
+        return {**product_brief(p), "raw": img_url(p.raw_path), "shot_refs": _shot_refs_view(s, p),
                 "extras": [{**e, "url": img_url(e["path"])} for e in ((p.data or {}).get("extras") or []) if e.get("path")], "analysis": p.analysis, "data": p.data, "cost": round(p.cost, 3),
                 "category": p.category_id, "shopify_id": p.shopify_id,
                 "shots": [{"no": no, "kind": (shots[no].kind if no in shots else kind),      # the label follows the stored shot
@@ -1077,6 +1082,85 @@ async def product_photo(pid: int, file: UploadFile = File(...), u=Depends(need("
         log(s, u.email, f"Uploaded own photo for {p.code}")
         s.commit()
     return {"ok": True}
+
+
+SHOT_KINDS = ("hero", "lifestyle", "use_case", "detail")
+
+
+def _shot_refs_view(s, p) -> dict:
+    """Per shot: the photos it will copy - the team's own pick (drag & drop) or the analysis's pick."""
+    key = (p.data or {}).get("lib_key") or ""
+    manual = (p.data or {}).get("shot_refs") or {}
+    lp = s.scalar(select(LibProduct).where(LibProduct.key == key)) if key else None
+    rec = ((lp.data or {}).get("plan") or {}) if lp else {}
+    ids, plan = rec.get("photos") or [], rec.get("json") or {}
+    out = {}
+    for k in SHOT_KINDS:
+        chosen, how = list(manual.get(k) or []), "yours"
+        if not chosen:
+            how = "research"
+            for ix in ((plan.get("shots") or {}).get(k) or {}).get("reference_photos") or []:
+                try:
+                    chosen.append(ids[int(ix)])
+                except (ValueError, TypeError, IndexError):
+                    pass
+        photos = []
+        for iid in chosen[:3]:
+            img = s.get(library.LibImage, iid) if isinstance(iid, int) else None
+            if img is not None and img.path and img.key == key:
+                photos.append({"id": img.id, "url": img_url(img.path)})
+        out[k] = {"how": how if photos else "auto", "photos": photos}
+    return out
+
+
+class ShotRefsIn(BaseModel):
+    kind: str
+    ids: list[int]
+
+
+@app.put("/api/products/{pid}/shot-refs")
+def product_shot_refs(pid: int, body: ShotRefsIn, u=Depends(need("editor"))):
+    """Studio drag & drop: the photos one shot copies (first = main). An empty list hands it back to the research."""
+    if body.kind not in SHOT_KINDS:
+        raise HTTPException(400, "Unknown shot")
+    with SessionLocal() as s:
+        p = s.get(Product, pid)
+        if not p:
+            raise HTTPException(404)
+        key = (p.data or {}).get("lib_key") or ""
+        ok = [i for i in dict.fromkeys(body.ids)
+              if (img := s.get(library.LibImage, i)) is not None and img.key == key and img.path][:3]
+        refs = dict((p.data or {}).get("shot_refs") or {})
+        if ok:
+            refs[body.kind] = ok
+        else:
+            refs.pop(body.kind, None)
+        p.data = {**(p.data or {}), "shot_refs": refs}
+        s.commit()
+        return {"ok": True, "shot_refs": _shot_refs_view(s, p)}
+
+
+@app.post("/api/products/{pid}/shot-photo/{kind}")
+async def product_shot_photo(pid: int, kind: str, file: UploadFile = File(...), u=Depends(need("editor"))):
+    """Drop a NEW photo straight onto one shot: filed under the product's code, used by that shot only."""
+    if kind not in SHOT_KINDS:
+        raise HTTPException(400, "Unknown shot")
+    data = await file.read()
+    with SessionLocal() as s:
+        p = s.get(Product, pid)
+        key = ((p.data or {}).get("lib_key") or "") if p else ""
+        if not key:
+            raise HTTPException(400, "This product is not linked to a Library code")
+        img = library.add_image(s, data, f"shot-{kind}-{p.code}-{file.filename or 'photo.jpg'}", source="shot", key=key)
+        if img is None:
+            raise HTTPException(400, "That file is not a usable image")
+        if img.dup_of:
+            img.dup_of = None
+        refs = dict((p.data or {}).get("shot_refs") or {})
+        refs[kind] = ([img.id] + [i for i in (refs.get(kind) or []) if i != img.id])[:3]
+        p.data = {**(p.data or {}), "shot_refs": refs}
+        s.commit()
+        return {"ok": True, "shot_refs": _shot_refs_view(s, p)}
 
 
 class ExtraIn(BaseModel):
