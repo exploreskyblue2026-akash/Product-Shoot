@@ -308,6 +308,28 @@ class GeminiProvider:
             h = h.strip("`").split("\n", 1)[-1].rsplit("```", 1)[0]
         return h.strip()[:4000]
 
+    def rewrite_prompt(self, prompt: str, note: str, model: str = "") -> str:
+        """A reviewer's change for one shot, merged INTO the full shot prompt (brand rules, house look, slot rules,
+        product facts all kept) instead of being tacked on - so the image model gets one consistent brief."""
+        ask = ("You edit image-generation briefs for an e-commerce product studio. Below is the full brief for one "
+               "shot, then a change requested by the reviewer. Rewrite the brief so the change is fully applied: "
+               "replace or remove any part of the brief that conflicts with the change, and keep EVERYTHING else - the "
+               "product facts and 'never change' rules, brand rules, house look, light, slot rules, props, size and "
+               "reference-image instructions - word for word where possible. Never let the change alter the product "
+               "itself (shape, colours, print, logo, size) unless it explicitly asks to fix the product to match the "
+               "real photos. Return ONLY the rewritten brief, no comments.\n\n=== BRIEF ===\n" + prompt +
+               "\n\n=== CHANGE REQUESTED ===\n" + note)
+        model = str(model or "")
+        if model.startswith("openrouter:"):
+            from . import openrouter
+            out = openrouter.complete(model.split(":", 1)[1], ask)
+        else:
+            out = self._call(MODEL_VISION, "vision", contents=[ask]).text or ""
+        out = (out or "").strip().strip("`").strip()
+        if len(out) < len(prompt) * 0.6:                  # a cut-down answer would lose rules: don't trust it
+            raise ValueError("rewrite came back too short")
+        return out + "\n\nREVIEWER CHANGE (applied above): " + note
+
     def seo_title(self, ctx: dict) -> str:
         """A clean, professional Shopify product title when no human-written title is available."""
         import json as _j

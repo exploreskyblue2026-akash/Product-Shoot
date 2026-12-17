@@ -43,6 +43,9 @@ class MockProvider:
                 "review_needed": "REVIEWME" in prompt, "review_reason": ""}
         return plan, model or "gemini-3-pro-mock"
 
+    def rewrite_prompt(self, prompt, note, model=""):
+        return prompt + "\n\nCHANGE REQUESTED (merged): " + note
+
     def describe_product(self, ctx):
         return f"<p>{ctx.get('title')}</p><ul><li>By {ctx.get('brand')}</li></ul>"
 

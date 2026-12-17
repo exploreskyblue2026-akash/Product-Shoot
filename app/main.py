@@ -1737,7 +1737,7 @@ def _research_here(s, p, lp):
                                 if sh.image_path and sh.status in ("approved", "pass")]
         for i, rel in enumerate(x for x in paths if x):
             try:
-                add_image(s, storage.read(rel), f"{p.code}-own-{i + 1}.jpg", source="manual", key=lp.key)
+                add_image(s, storage.read(rel), f"{p.code}-own-{i + 1}.jpg", source="own", key=lp.key)
             except Exception:
                 continue
     s.flush()

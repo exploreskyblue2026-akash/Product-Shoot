@@ -261,6 +261,23 @@ def process(pid: int, only: list[int] | None = None):
         if best and not mine:
             kept = [best] + [k for k in kept if k != best]
         plan_refs = {k: _rel(((plan.get("shots") or {}).get(k) or {}).get("reference_photo")) for k in SHOT_NAMES.values()}
+
+        def _path_of(iid):
+            img = s.get(lib.LibImage, iid) if isinstance(iid, int) else None
+            return img.path if img is not None and img.path and img.key == key else None
+
+        def _plan_list(kind):                             # photos the analysis chose for this shot (any of the code's)
+            out = []
+            for ix in ((plan.get("shots") or {}).get(kind) or {}).get("reference_photos") or []:
+                try:
+                    rel = _path_of(ids[int(ix)])
+                except (ValueError, TypeError, IndexError):
+                    rel = None
+                if rel and rel not in out:
+                    out.append(rel)
+            return out[:3]
+
+        manual_refs = (p.data or {}).get("shot_refs") or {}
         approved = ""
         if mem.get("approved") and mem.get("facts"):
             approved = memory_block(mem).replace("[PRODUCT FACTS: reproduce exactly, these override anything else]",
@@ -297,9 +314,21 @@ def process(pid: int, only: list[int] | None = None):
                     hero_ref = storage.read(h.image_path)
                 except Exception:
                     hero_ref = None
-            main_rel = mine[0] if mine else (plan_refs.get(sh.kind) or kept[0])
+            # which photos this shot copies: the team's own pick for this shot (Studio drag & drop) > the photo
+            # uploaded for the whole product > the analysis's pick for this shot > the best photos in general
+            picked = [x for x in (_path_of(i) for i in (manual_refs.get(sh.kind) or [])) if x]
+            planned = _plan_list(sh.kind)
+            if picked:
+                main_rel, pool = picked[0], picked[1:] + ([k for k in kept if k not in picked][:1] if len(picked) == 1 else [])
+            elif mine:
+                main_rel, pool = mine[0], [k for k in planned + kept if k != mine[0]]
+            elif planned:
+                main_rel, pool = planned[0], planned[1:] + [k for k in kept if k not in planned]
+            else:
+                main_rel = plan_refs.get(sh.kind) or kept[0]
+                pool = [k for k in kept if k != main_rel]
             shot_raw = storage.read(main_rel)
-            extra_rels, refs = [k for k in kept if k != main_rel], []
+            extra_rels, refs = [k for k in dict.fromkeys(pool) if k != main_rel], []
             for rel in extra_rels:
                 try:
                     refs.append(storage.read(rel))
@@ -312,7 +341,15 @@ def process(pid: int, only: list[int] | None = None):
             base_prompt = override or planner.render(plan, sh.kind, static, anchored=bool(hero_ref),
                                                      approved_facts=approved, look=look)
             if note:
-                base_prompt += REVIEWER + note
+                # the reviewer's change is written INTO the whole brief (brand rules, look, facts kept), then the
+                # image is made from that rewritten brief; if the rewrite fails, the note is appended as before
+                try:
+                    from .dataset import or_gate
+                    s.commit()
+                    base_prompt = prov.rewrite_prompt(base_prompt, note, or_gate(s, get_setting(s, "model_planner", "")))
+                except Exception as e:
+                    print(f"[pipeline] prompt rewrite failed for {p.code} shot {no}, appending the note: {str(e)[:160]}")
+                    base_prompt += REVIEWER + note
             prompt = base_prompt
             # order must match the prompt. The main product photo is passed separately and is always image 1, so:
             # image 2 = the approved hero (when there is one), then extra angles of the real product
