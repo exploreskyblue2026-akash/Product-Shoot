@@ -1885,6 +1885,16 @@ def test_own_photo_and_extra_images():
     import io
     img = c.get(p["extras"][0]["url"])
     assert Image.open(io.BytesIO(img.content)).size == (1200, 1500)
+    r = c.post(f"/api/products/{q['id']}/extras/{iid}/restyle")
+    assert r.status_code == 200, r.text
+    assert r.json()["extras"][0].get("original") and "styled" in r.json()["extras"][0]["path"]
+    r = c.post(f"/api/products/{q['id']}/extras/{iid}/original")
+    assert "original" not in r.json()["extras"][0]
+    # per-shot photos: pick one for the detail shot, then hand it back to the research
+    r = c.put(f"/api/products/{q['id']}/shot-refs", json={"kind": "detail", "ids": [iid]})
+    assert r.status_code == 200 and r.json()["shot_refs"]["detail"]["how"] == "yours", r.text
+    r = c.put(f"/api/products/{q['id']}/shot-refs", json={"kind": "detail", "ids": []})
+    assert r.json()["shot_refs"]["detail"]["how"] != "yours"
     assert c.delete(f"/api/products/{q['id']}/extras/{iid}").json()["extras"] == []
 
 

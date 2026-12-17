@@ -1187,6 +1187,63 @@ def product_extra_add(pid: int, body: ExtraIn, u=Depends(need("editor"))):
         return {"ok": True, "extras": ex}
 
 
+@app.post("/api/products/{pid}/extras/{image_id}/restyle")
+def product_extra_restyle(pid: int, image_id: int, u=Depends(need("editor"))):
+    """Optional: redo an extra image in our house style - same picture, same product, same content; only the light,
+    colour and finish brought in line with the shoot (the approved hero is the style reference)."""
+    from . import planner, pipeline as pl
+    from .providers import get_provider
+    with SessionLocal() as s:
+        p, img = s.get(Product, pid), s.get(library.LibImage, image_id)
+        if not p or not img or not img.path:
+            raise HTTPException(404, "Photo not found")
+        ex = list((p.data or {}).get("extras") or [])
+        e = next((x for x in ex if x.get("image_id") == image_id), None)
+        if e is None:
+            raise HTTPException(400, "Add the photo as an extra image first")
+        hero = next((sh for sh in p.shots if sh.no == 1 and sh.image_path), None)
+        style = storage.read(hero.image_path) if hero else None
+        model, size = pl._model_for(s, "detail")
+        prompt = ("RESTYLE TO OUR SHOOT: recreate image 1 as a photograph from the same product shoot. Keep its "
+                  "composition, viewpoint, framing, the product and every object, label, printed word and number "
+                  "EXACTLY as they are - nothing added, removed, moved or redrawn. Change only the light, colour "
+                  "grading, background tone and finish so it matches the house look" +
+                  (" and the style reference" if style else "") + ". 4:5 portrait, 1200 x 1500.\n\nHOUSE LOOK:\n" +
+                  planner.house_look(s))
+        raw = storage.read(img.path)
+        s.commit()
+        prov = get_provider()
+        try:
+            out = prov.generate(planner.dialect(prompt, model), raw, model, size, refs=[], style=style)
+        except Exception as x:
+            raise HTTPException(502, f"Restyle failed: {str(x)[:200]}")
+        out = storage.to_output(out)
+        used = getattr(prov, "last_model", None) or model
+        real = getattr(prov, "last_cost", None)
+        pl._charge(s, p, "image", used, real if real is not None else config.image_cost(used, size))
+        rel = storage.save(f"final/{storage.safe(p.code)}/{storage.safe(p.code)}_extra-{img.id}-styled.jpg", out)
+        e.update({"original": e.get("original") or e["path"], "path": rel, "how": "restyled to the shoot's look"})
+        p.data = {**(p.data or {}), "extras": ex}
+        log(s, u.email, f"Restyled an extra image of {p.code}")
+        s.commit()
+        return {"ok": True, "extras": ex}
+
+
+@app.post("/api/products/{pid}/extras/{image_id}/original")
+def product_extra_original(pid: int, image_id: int, u=Depends(need("editor"))):
+    """Go back to the photo as given (fitted to 4:5) instead of the restyled one."""
+    with SessionLocal() as s:
+        p = s.get(Product, pid)
+        ex = list(((p.data or {}).get("extras") or [])) if p else []
+        for e in ex:
+            if e.get("image_id") == image_id and e.get("original"):
+                e.update({"path": e.pop("original"), "how": "as given, fitted to 4:5"})
+        if p:
+            p.data = {**(p.data or {}), "extras": ex}
+            s.commit()
+        return {"ok": True, "extras": ex}
+
+
 @app.delete("/api/products/{pid}/extras/{image_id}")
 def product_extra_remove(pid: int, image_id: int, u=Depends(need("editor"))):
     with SessionLocal() as s:
