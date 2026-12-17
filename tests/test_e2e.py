@@ -1913,3 +1913,30 @@ def test_copy_rewrite_researches_on_the_spot():
     r = c.post(f"/api/shopify/copy/{q['id']}/rewrite")
     assert r.status_code == 200, r.text
     assert r.json().get("title")
+
+
+def test_colour_variant_reuses_shots_and_recolours_hero():
+    """Variant: shots 2-4 are taken from the base product; only the hero is generated, as a recolour of the base hero."""
+    c = client()
+    files = [("files", (p.name, p.read_bytes(), "image/jpeg")) for p in sorted(SAMPLES.iterdir())]
+    c.post("/api/sources/upload", files=files, data={"brand": "detect"})
+    c.put("/api/admin/settings", json={"default_shots": [1, 2, 3, 4], "max_cost_product": 5, "daily_budget": 100,
+                                       "retries": 0, "hero_gate": False, "hero_review": False})
+    c.post("/api/autopilot", json={"autopilot": True, "auto_approve": True})
+    for _ in range(10):
+        if not pipeline.tick():
+            break
+    c.post("/api/autopilot", json={"autopilot": False})
+    st = c.get("/api/state").json()
+    allp = {q["code"]: q for q in st["queue"] + st["saved"]}
+    base, var = allp["CAM-AOC-12"], allp["FUJ-MINI-EVO"]
+    r = c.post(f"/api/products/{var['id']}/variant-of", json={"base": "CAM-AOC-12"})
+    assert r.status_code == 200 and r.json()["shared"] == [2, 3, 4], r.text
+    assert pipeline.tick()
+    p = c.get(f"/api/products/{var['id']}").json()
+    assert p["variant_of"] == "CAM-AOC-12"
+    shots = {s["no"]: s for s in p["shots"]}
+    assert shots[1]["image"] and all(shots[n]["status"] == "approved" for n in (2, 3, 4))
+    with pipeline.SessionLocal() as s:
+        sent = next(x for x in s.get(pipeline.Product, var["id"]).shots if x.no == 1).prompt
+    assert sent.startswith("COLOUR VARIANT - RECOLOUR ONLY")

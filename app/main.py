@@ -277,6 +277,8 @@ def product(pid: int, u=Depends(need("viewer"))):
             raise HTTPException(404, "Product not found")
         shots = {sh.no: sh for sh in p.shots}
         return {**product_brief(p), "raw": img_url(p.raw_path), "shot_refs": _shot_refs_view(s, p),
+                "variant_of": (p.data or {}).get("variant_base_code") if (p.data or {}).get("variant_of") else None,
+                "variant_suggest": _variant_suggestions(s, p),
                 "extras": [{**e, "url": img_url(e["path"])} for e in ((p.data or {}).get("extras") or []) if e.get("path")], "analysis": p.analysis, "data": p.data, "cost": round(p.cost, 3),
                 "category": p.category_id, "shopify_id": p.shopify_id,
                 "shots": [{"no": no, "kind": (shots[no].kind if no in shots else kind),      # the label follows the stored shot
@@ -1161,6 +1163,72 @@ async def product_shot_photo(pid: int, kind: str, file: UploadFile = File(...), 
         p.data = {**(p.data or {}), "shot_refs": refs}
         s.commit()
         return {"ok": True, "shot_refs": _shot_refs_view(s, p)}
+
+
+class VariantIn(BaseModel):
+    base: str = ""          # code of the already-shot product; empty = stop being a variant
+
+
+def _variant_suggestions(s, p) -> list[str]:
+    """Other products that look like colour ways of this one (same code before '-', '_' or '/')."""
+    import re as _re
+    stem = _re.split(r"[-_/ ]", (p.code or "").strip().lstrip("'"))[0]
+    if len(stem) < 4:
+        return []
+    out = []
+    for q in s.scalars(select(Product).where(Product.id != p.id, Product.code.like(f"%{stem}%")).limit(40)):
+        if any(sh.no == 1 and sh.image_path for sh in q.shots) and _re.split(r"[-_/ ]", q.code.strip().lstrip("'"))[0] == stem:
+            out.append(q.code)
+    return out[:10]
+
+
+@app.post("/api/products/{pid}/variant-of")
+def product_variant_of(pid: int, body: VariantIn, u=Depends(need("editor"))):
+    """Colour variant: shots 2-4 are taken from the already-shot base product as they are; only the hero is made
+    again - the base hero with ONLY the product's colour changed. One generation instead of four."""
+    from .library import norm
+    from . import pipeline as pl
+    with SessionLocal() as s:
+        p = s.get(Product, pid)
+        if not p:
+            raise HTTPException(404)
+        d = dict(p.data or {})
+        if not body.base.strip():
+            d.pop("variant_of", None)
+            p.data = d
+            s.commit()
+            return {"ok": True, "variant_of": None}
+        want = norm(body.base)
+        base = next((q for q in s.scalars(select(Product).where(Product.id != pid, Product.code.like(f"%{body.base.strip().lstrip(chr(39))[:20]}%")))
+                     if norm(q.code) == want), None)
+        if base is None:
+            raise HTTPException(404, f"No product with code {body.base} in the Studio")
+        bshots = {sh.no: sh for sh in base.shots if sh.image_path}
+        if 1 not in bshots:
+            raise HTTPException(400, f"{base.code} has no hero yet - shoot it first")
+        mine = {sh.no: sh for sh in p.shots}
+        for no, kind in pl.SHOT_NAMES.items():
+            if no not in mine:
+                mine[no] = Shot(no=no, kind=kind)
+                p.shots.append(mine[no])
+        shared = []
+        for no in (2, 3, 4):
+            src = bshots.get(no)
+            if src is None:
+                continue
+            rel = storage.save(f"shots/{storage.safe(p.code)}/{storage.safe(p.code)}_{no}-{src.kind}-from-{storage.safe(base.code)}.jpg",
+                               storage.read(src.image_path))
+            sh = mine[no]
+            sh.image_path, sh.status, sh.model, sh.qc = rel, "approved", f"shared from {base.code}", {}
+            sh.note = ""
+            shared.append(no)
+        h = mine[1]
+        h.status, h.image_path, h.qc = "wait", "", {}
+        d.update({"variant_of": base.id, "variant_base_code": base.code, "only_shots": [1], "run_now": True, "paused": False})
+        p.data, p.stage, p.error = d, "queue", ""
+        log(s, u.email, f"{p.code} set as a colour variant of {base.code}: shots {shared} shared, hero recoloured")
+        s.commit()
+        return {"ok": True, "variant_of": base.code, "shared": shared}
 
 
 class ExtraIn(BaseModel):

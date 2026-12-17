@@ -142,6 +142,11 @@ def _sheet(images: list) -> bytes:
 
 
 REVIEWER = "\n\nREVIEWER ADJUSTMENT (highest priority, never change the product): "
+VARIANT_HERO = ("COLOUR VARIANT - RECOLOUR ONLY. Recreate image 1 exactly: the same scene, background, surface, props, "
+                "light, shadows, camera angle, crop, product position, size and pose - pixel for pixel where possible. "
+                "Change ONLY the product's own colours, printed pattern and colour-specific details so they match the real "
+                "product in image 2 exactly (same shape - only the colour way differs). Do not touch the background, props "
+                "or anything that is not the product. No new objects, no text. 4:5 portrait, 1200 x 1500.")
 
 
 def requested_shots(s: Session, p: Product) -> list[int]:
@@ -278,6 +283,15 @@ def process(pid: int, only: list[int] | None = None):
             return out[:3]
 
         manual_refs = (p.data or {}).get("shot_refs") or {}
+        # colour variant of an already-shot product: its hero is the base hero with ONLY the product's colour changed
+        variant_hero = None
+        vb = s.get(Product, (p.data or {}).get("variant_of")) if (p.data or {}).get("variant_of") else None
+        vh = next((x for x in (vb.shots if vb else []) if x.no == 1 and x.image_path), None)
+        if vh is not None:
+            try:
+                variant_hero = storage.read(vh.image_path)
+            except Exception:
+                variant_hero = None
         approved = ""
         if mem.get("approved") and mem.get("facts"):
             approved = memory_block(mem).replace("[PRODUCT FACTS: reproduce exactly, these override anything else]",
@@ -354,6 +368,12 @@ def process(pid: int, only: list[int] | None = None):
             # order must match the prompt. The main product photo is passed separately and is always image 1, so:
             # image 2 = the approved hero (when there is one), then extra angles of the real product
             call_refs = ([hero_ref] if hero_ref else []) + refs[:2]
+            gen_raw, gen_lead = shot_raw, None
+            if no == 1 and variant_hero is not None:
+                prompt = VARIANT_HERO + (REVIEWER + note if note else "")
+                gen_raw, call_refs = variant_hero, [shot_raw] + refs[:1]
+                gen_lead = ("Image 1 is our approved hero photo of this product in ANOTHER colour - keep everything in "
+                            "it. Image 2 is the real product in the NEW colour - copy its colours, print and pattern. ")
             sh.prompt = prompt
             sent = {"photos": sent_rels, "hero": bool(hero_ref), "override": bool(override), "plan": True}
             result = None
@@ -373,7 +393,7 @@ def process(pid: int, only: list[int] | None = None):
                 sh.attempts = (sh.attempts or 0) + 1
                 try:
                     s.commit()  # end the DB transaction before a long AI call (Postgres kills idle-in-transaction sessions)
-                    img = storage.to_output(prov.generate(planner.dialect(prompt, model), shot_raw, model, size, refs=call_refs, style=None))
+                    img = storage.to_output(prov.generate(planner.dialect(prompt, model), gen_raw, model, size, refs=call_refs, style=None, **({"lead": gen_lead} if gen_lead else {})))
                 except Exception as e:                    # model unavailable / refused: use the upgrade model once
                     if result is not None:
                         # a RETRY failed (quota, refusal...): keep the image we already have for review and move on
@@ -386,7 +406,7 @@ def process(pid: int, only: list[int] | None = None):
                     print(f"[pipeline] {model} failed for {p.code} shot {no}, using {escalate}: {str(e)[:160]}")
                     model, escalated = escalate, True
                     s.commit()  # end the DB transaction before a long AI call (Postgres kills idle-in-transaction sessions)
-                    img = storage.to_output(prov.generate(planner.dialect(prompt, model), shot_raw, model, size, refs=call_refs, style=None))
+                    img = storage.to_output(prov.generate(planner.dialect(prompt, model), gen_raw, model, size, refs=call_refs, style=None, **({"lead": gen_lead} if gen_lead else {})))
                 used = getattr(prov, "last_model", None) or model     # may differ after a fallback
                 real_cost = getattr(prov, "last_cost", None)          # OpenRouter's own reported cost, if it gave one
                 sh.model = used

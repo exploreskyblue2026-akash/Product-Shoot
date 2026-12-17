@@ -84,16 +84,15 @@ button.li{cursor:pointer}button.li:hover{border-color:var(--azure)}
 
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .zoomi{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.6);color:#fff;border-radius:6px;padding:2px 7px;font-size:15px;cursor:zoom-in}
-.zones{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:6px 0 10px}
+.zones{display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:8px;margin:6px 0 10px}
 .zone{border:1.5px dashed #3a4660;border-radius:10px;padding:8px;min-height:120px;display:flex;flex-direction:column}
 .zone.over{border-color:#3b82f6;background:rgba(59,130,246,.08)}
-.zh{display:flex;justify-content:space-between;gap:4px;font-size:12px;margin-bottom:6px}
+.zh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 6px;font-size:12px;margin-bottom:6px}
 .zp{display:flex;flex-wrap:wrap;gap:6px;flex:1}
 .zt{position:relative;width:64px}.zt img{width:64px;height:80px;object-fit:cover;border-radius:6px;cursor:zoom-in;display:block}
 .zt em{position:absolute;left:2px;bottom:2px;font-size:10px;background:#3b82f6;color:#fff;padding:0 4px;border-radius:4px;font-style:normal}
 .zx{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:0;background:#ef4444;color:#fff;cursor:pointer;line-height:18px;padding:0}
 [data-drag]{cursor:grab}
-@media (max-width:900px){.zones{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .topgrid{display:flex;gap:14px;align-items:flex-start}
 .gallery{--gh:min(74vh,820px);display:grid;grid-template-columns:auto auto;grid-template-rows:repeat(3,calc((var(--gh) - 20px)/3));gap:10px;flex:none}
 .gallery .shot{height:100%;width:auto}
@@ -311,7 +310,7 @@ const JS=v=>Array.isArray(v)?v.map(x=>typeof x=="object"&&x?Object.values(x).fil
 let inspSig="";
 function renderInspect(){const b=$("#insp-body");if(!P){b.innerHTML="";inspSig="";return}
   if(b.contains(document.activeElement)&&document.activeElement.tagName=="TEXTAREA")return;   // don't wipe your edits
-  const T=P.trace||{photos:[],discarded:[],plan:null},sig=JSON.stringify([P.id,T,P.extras,P.shot_refs,P.shots.map(s=>[s.prompt,s.override,s.sent,s.model])]);if(sig==inspSig)return;inspSig=sig;
+  const T=P.trace||{photos:[],discarded:[],plan:null},sig=JSON.stringify([P.id,T,P.extras,P.shot_refs,P.variant_of,P.variant_suggest,P.shots.map(s=>[s.prompt,s.override,s.sent,s.model])]);if(sig==inspSig)return;inspSig=sig;
   const sentAll=new Set(P.shots.flatMap(s=>s.sent||[]));
   const fig=(i,cls,cap)=>`<figure class="${cls}"><img src="${esc(i.src)}" alt="Input photo" loading="lazy" title="Click to enlarge" style="cursor:zoom-in" onclick="zoom(this.src,this.alt)">${cap}</figure>`;
   const pl=T.plan,ap=(pl&&pl.appearance)||{};
@@ -324,7 +323,9 @@ function renderInspect(){const b=$("#insp-body");if(!P){b.innerHTML="";inspSig="
     <div class="zp">${z.photos.map((ph,ix)=>`<span class="zt" draggable="true" data-drag="${ph.id}" data-from="${k}"><img src="${esc(ph.url)}" alt="Photo ${ix+1} for ${l}" onclick="zoom(this.src,this.alt)">${ix==0?'<em>main</em>':''}<button type="button" class="zx" data-zrm="${k}:${ph.id}" aria-label="Remove from ${l}">×</button></span>`).join("")||'<span class="hint">drop photos here</span>'}</div>
     <label class="btn sm" style="cursor:pointer;margin-top:4px">+ New photo<input type="file" accept="image/*" hidden data-zup="${k}"></label>
     ${z.how=="yours"?`<button type="button" class="btn sm" data-zreset="${k}" style="margin-top:4px">Use research's pick</button>`:""}</div>`}).join("")}</div>`;
-  b.innerHTML=`${zones}
+  const variant=`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 8px">${P.variant_of?`<span class="chip">Colour variant of <b>${esc(P.variant_of)}</b> · shots 2-4 shared, only the hero is recoloured</span><button class="btn sm" type="button" id="var-stop">Stop being a variant</button>`:
+    `<label for="var-base" class="hint">Colour variant of an already-shot product? (shots 2-4 reused, only the hero recoloured)</label><input id="var-base" list="var-list" placeholder="base product code" style="width:170px"><datalist id="var-list">${(P.variant_suggest||[]).map(c=>`<option value="${esc(c)}">`).join("")}</datalist><button class="btn sm" type="button" id="var-go">Make variant</button>`}</div>`;
+  b.innerHTML=`${variant}${zones}
   ${(P.extras||[]).length?`<h3>Extra listing images (optional, pushed after the 4 shots)</h3><div class="ph">${P.extras.map(e=>`<figure><img src="${esc(e.url)}" alt="Extra listing image" style="cursor:zoom-in" onclick="zoom(this.src,this.alt)"><figcaption class="hint">${esc(e.how||"")}</figcaption><button class="btn sm" type="button" data-unextra="${e.image_id}">Remove</button> ${e.original?`<button class="btn sm" type="button" data-xorig="${e.image_id}">Use original</button>`:`<button class="btn sm" type="button" data-xstyle="${e.image_id}" title="Same picture, re-lit and colour-matched to this shoot (one paid image)">✨ Restyle to our look</button>`}</figure>`).join("")}</div>`:""}
   <div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0 2px"><label class="btn sm" style="cursor:pointer">⬆ Upload my own photo<input type="file" id="own-photo" accept="image/*" hidden></label><span class="hint">Optional: a clear photo of the real product. It becomes the main reference for every shot, then press Regenerate.</span></div>
   <h3>1 · Clustering: photos filed under this code</h3>
@@ -413,6 +414,11 @@ async function zoneUpload(k,f){const fd=new FormData();fd.append("file",f);try{c
 document.addEventListener("change",e=>{if(e.target.dataset&&e.target.dataset.zup&&e.target.files.length&&P){zoneUpload(e.target.dataset.zup,e.target.files[0]);e.target.value=""}});
 document.addEventListener("click",async e=>{const r=e.target.closest("[data-zrm],[data-zreset]");if(!r||!P)return;
   if(r.dataset.zreset)return setZone(r.dataset.zreset,[]);const [k,id]=r.dataset.zrm.split(":");await setZone(k,zoneIds(k).filter(x=>x!=+id))});
+document.addEventListener("click",async e=>{const g=e.target.closest("#var-go,#var-stop");if(!g||!P)return;
+  const base=g.id=="var-go"?($("#var-base").value||"").trim():"";if(g.id=="var-go"&&!base)return toast("Type or pick the base product's code");
+  try{const r=await api(`/api/products/${P.id}/variant-of`,{method:"POST",body:{base}});
+    toast(base?`Variant of ${r.variant_of}: shots ${r.shared.join(", ")} reused, the hero is being recoloured now`:"No longer a variant");
+    P=await api(`/api/products/${P.id}`);inspSig="";await refresh()}catch(x){toast(x.message)}});
 document.addEventListener("click",async e=>{const a=e.target.closest("[data-xstyle],[data-xorig]");if(!a||!P)return;a.disabled=true;const o=a.textContent;
   try{if(a.dataset.xstyle){a.textContent="Restyling… (up to 1 min)";await api(`/api/products/${P.id}/extras/${a.dataset.xstyle}/restyle`,{method:"POST"});toast("Restyled to the shoot's look")}
       else{await api(`/api/products/${P.id}/extras/${a.dataset.xorig}/original`,{method:"POST"});toast("Back to the original photo")}

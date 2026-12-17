@@ -226,7 +226,7 @@ class GeminiProvider:
         return _json(r.text)
 
     def generate(self, prompt: str, raw: bytes, model: str, size: str = IMAGE_SIZE, refs: list | None = None,
-                 style: bytes | None = None) -> bytes:
+                 style: bytes | None = None, lead: str | None = None) -> bytes:
         # "google/gemini-3.1-flash-image" is an OpenRouter-style name (provider/model). Google's own API doesn't know
         # it (404 Not Found), so a slash name without the "openrouter:" prefix is sent through OpenRouter.
         if "/" in str(model) and not str(model).startswith("openrouter:"):
@@ -234,7 +234,7 @@ class GeminiProvider:
         if str(model).startswith("openrouter:"):               # FLUX.2, gpt-image-1 etc. through OpenRouter
             from . import openrouter
             imgs = [raw] + list(refs or [])[:3] + ([style] if style else [])   # style ref is a real input, not dropped
-            lead = "Image 1 is the real product (main reference). "
+            lead = lead or "Image 1 is the real product (main reference). "
             img, cost, used = openrouter.generate(model.split(":", 1)[1], lead + prompt, imgs, size=size)
             self.last_model = f"openrouter:{used}"   # may differ from `model` if the :free pool had no endpoint
             self.last_cost = cost
@@ -244,7 +244,7 @@ class GeminiProvider:
         for extra in (refs or [])[:3]:
             parts.append(types.Part.from_bytes(data=extra, mime_type=_mime(extra)))
         n = len(parts)
-        lead = "Image 1 above is the real product (main reference). "
+        lead = lead or "Image 1 above is the real product (main reference). "
         if style:
             parts.append(types.Part.from_bytes(data=style, mime_type=_mime(style)))
             lead += ("The LAST image is a STYLE REFERENCE ONLY: match its lighting, background, colour mood and "
