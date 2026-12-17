@@ -31,7 +31,7 @@ SLOT_STATIC = {
             "a craft table for art supplies), not an empty backdrop. Camera direction from the product's form "
             "(flat/thin -> straight top-down flat lay; long & thin -> top-down or high 60-75 deg; standing -> eye level or "
             "low 3/4; boxy -> 3/4 at 30-45 deg; soft -> eye level). 85-100mm look (50-85mm for top-down), never wide angle. "
-            "Product 50-65% of the frame, at least 8% clean margin, nothing cropped, f/8-f/11 so the whole product is sharp; "
+            "Product the clear star, its share of the frame set by its real size (small items about a third, larger ones up to 60%), at least 8% clean margin, nothing cropped, f/8-f/11 so the whole product is sharp; "
             "the setting softly recedes behind it. The shoot's signature props (the same ones reused in the other 3 shots) "
             "sit around the product, related to it, never overlapping, hiding or touching its logo or printed text. "
             "Soft, diffused, even light only: no hard or sharp shadows, no harsh highlights, no direct-sun look.",
@@ -40,11 +40,17 @@ SLOT_STATIC = {
                  "Background tells the place, softly out of focus.",
     "use_case": "USE CASE: the main feature being used correctly. 50-100mm macro look. Hands of the right age, natural "
                 "grip, five fingers. The correct part touches the correct surface and the result of the action is "
-                "visible. Focus on the contact point; the product's label stays readable.",
-    "detail": "DETAIL / FEATURE: the key differentiator - a mechanism, a second function, what is inside or included, a "
-              "comparison, or a material when the material is the selling point. Not a plain zoom. 100mm macro look, "
-              "f/8 or more, an angle that explains the feature, show the feature AND its result. At most one of the shoot's "
-              "signature props, softly in the background.",
+                "visible. Focus on the contact point; the product's label stays readable. When the use needs a person, "
+                "part of them may show - a partial face (chin, cheek or side of the face, never the eyes) only when it "
+                "makes the use clearer.",
+    "detail": "DETAIL / FEATURE PANEL, like the detail image of a good e-commerce listing: the real product shown "
+              "clearly and large (whole or nearly whole) on a clean, softly lit surface in the house palette, with 2-4 "
+              "round magnified close-ups of its most important features (the DETAIL POINTS below - material, mechanism, "
+              "tip, clip, finish, what is inside), each joined to its exact spot on the product by a thin line and "
+              "named by a short label. If a real measured size is given, one thin dimension line with that size. "
+              "Premium, airy and uncluttered; every close-up is a crisp photographic macro of the SAME real product, "
+              "never an invented part. Which features and how many follow the product - a simple product may need "
+              "only two.",
 }
 
 DEFAULT_LOOK = """One photographer, one session: the same light, colour and finish in every image.
@@ -121,11 +127,14 @@ SCHEMA = {
                              "position": "e.g. back-left, half out of frame, out of focus", "why": "why it belongs with this product"}],
                   "hands": "none or who/how", "product_state": "", "light": "direction, softness, how reflective parts look",
                   "notes": "",
-                  "reference_photo": "index of the photo the image model should copy for this shot"}
+                  "reference_photo": "index of the photo the image model should copy for this shot",
+                  "reference_photos": "list of 1-3 photo indices for THIS shot, first = main; different shots get the photos that suit them"}
               for k in SHOTS},
     "look": {"backdrop_family": "one colour family for all 4 shots, e.g. warm off-white and pale oak",
              "palette": "3-4 colours (hex) that the set and props stay within, chosen from the brand palette and the product",
              "mood": "e.g. calm, bright, playful school morning", "material_rendering": "how this product's materials must look under the house light"},
+    "detail_points": [{"feature": "e.g. 0.7 mm metal tip", "why": "what it does for the buyer", "label": "2-4 words, e.g. 0.7 mm POINT",
+                       "priority": 1}],
     "best_reference": "index of the ONE photo that shows the whole single product most clearly (shape, colour, clip, logo)",
     "self_check": ["each studio rule you checked the plans against and what you changed"],
     "review_needed": False,
@@ -227,9 +236,16 @@ Do this in order and return ONE JSON object exactly in the schema at the end (th
    SELF-CHECK: before answering, check every shot plan against the STUDIO RULES (nothing floating, no studio lights in
    frame, no branded or logo props, real scale, product unchanged and fully visible, props make sense) and fix it; list
    what you checked in self_check.
-9. REFERENCES - best_reference: the index of the photo showing the whole product most clearly. For each shot,
-   reference_photo: the index of the photo the image model should copy (usually best_reference; a close-up for detail
-   only if it shows the planned feature).
+8b. DETAIL POINTS - list the features and materials a buyer should notice (mechanism, tip, material, finish, clip,
+   capacity, what is inside or included, a second function), with why each matters, then RANK them and keep the 2-4
+   that matter most (priority 1 = most important). Give each a short label (2-4 words, real facts only, e.g.
+   "SOFT-GRIP BODY", "0.7 mm POINT"). The detail shot highlights exactly these, so pick what really sells this product.
+9. REFERENCES - best_reference: the index of the photo showing the whole product most clearly. For each shot give
+   reference_photos: 1-3 indices, the first is the main one, chosen FOR THAT SHOT so the 4 shots do not all copy the
+   same picture: hero -> the clearest whole-product front view; lifestyle -> an in-use, angled or lifestyle photo if
+   there is one; use case -> a photo that shows the part being used or the mechanism; detail -> close-ups, feature,
+   packaging or measurement photos. Every main photo must still show the real product accurately. With only one or
+   two photos, shots may share them. Also set reference_photo to the first index.
 10. review_needed = true when the photos are unclear, contradictory, show several products, or the product is hard to
    reproduce (fine text, complex pattern, many items); say why in review_reason.
 
@@ -592,6 +608,9 @@ def render(plan: dict, kind: str, static: str, anchored: bool, approved_facts: s
         ("BRAND HERO SCENE (MANDATORY): " + (plan.get("_brand") or {})["hero_scene"]
          + ". A real, lived-in place photographed on location, not a studio sweep.")
         if kind == "hero" and (plan.get("_brand") or {}).get("hero_scene") else "",
+        _detail_block(plan) if kind == "detail" else "",
+        ("FACE EXCEPTION FOR THIS SHOT: a partial face (chin, cheek or side, never the eyes) is allowed when the use "
+         "needs a person; this overrides any 'never a face' rule.") if kind == "use_case" else "",
         ("SIGNATURE PROPS (the same objects, same colour, material and size in all 4 shots): "
          + "; ".join(_prop(x) for x in plan["signature_props"] if isinstance(x, dict)) + ".")
         if plan.get("signature_props") else "",
@@ -680,6 +699,23 @@ def _size_fact(plan: dict) -> str:
     bits = [z.get("dimensions"), z.get("size_class"), z.get("vs_hand"), z.get("vs_props")]
     bits = [str(b) for b in bits if b]
     return ("real size: " + "; ".join(bits) + (" (measured)" if z.get("source") == "measured" else " (estimated)")) if bits else ""
+
+
+def _detail_block(plan: dict) -> str:
+    """The detail shot's feature panel: the analysis's top-ranked detail points and their exact labels."""
+    pts = [x for x in (plan.get("detail_points") or []) if isinstance(x, dict) and (x.get("label") or x.get("feature"))]
+    if not pts:
+        return ""
+    pts = sorted(pts, key=lambda x: (x.get("priority") if isinstance(x.get("priority"), (int, float)) else 9))[:4]
+    z = plan.get("size") or {}
+    dim = z.get("dimensions") if z.get("source") in ("measured", "listed") and z.get("dimensions") else ""
+    lines = "; ".join(f"{i + 1}. close-up of {x.get('feature') or x.get('label')}, labelled \"{(x.get('label') or '').strip()}\""
+                      for i, x in enumerate(pts))
+    return ("DETAIL POINTS (one magnified round close-up each, in this order): " + lines + "."
+            + (f" Dimension line: \"{dim}\"." if dim else "")
+            + " TEXT EXCEPTION FOR THIS SHOT: these labels" + (" and the dimension" if dim else "")
+            + " are the ONLY text allowed besides what is printed on the product; spell them exactly as written, in a "
+              "clean small sans-serif, never on top of the product. This overrides any 'no text' rule.")
 
 
 def qc_facts(plan: dict) -> str:

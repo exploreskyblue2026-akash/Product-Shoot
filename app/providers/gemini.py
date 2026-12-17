@@ -372,6 +372,11 @@ class GeminiProvider:
             "against them (a 5 cm eraser must look small in a hand, never as big as a bottle). Use the real size given "
             "in the product facts when present; otherwise judge from everyday objects in the scene."
         )
+        if shot.get("kind") == "detail":
+            prompt += (" This is a DETAIL FEATURE PANEL: round magnified close-ups joined by thin lines, short feature "
+                       "labels and one dimension line are EXPECTED and are not artifacts; fail no_artifacts only for "
+                       "misspelt, garbled or invented text, or close-ups showing parts the real product does not have. "
+                       "margin_ok and attention_70_30 apply to the product in the panel.")
         if shot.get("sheet"):
             prompt += ("\nNOTE: image 1 is a SHEET of reference photos of the real product placed side by side (several views); "
                        "the product in image 2 must match the product shown in that sheet.")
