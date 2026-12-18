@@ -6,6 +6,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import func, select
+from sqlalchemy.orm import selectinload
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import config
@@ -138,13 +139,29 @@ def css():
 
 
 @app.get("/files/{rel:path}")
-def files(rel: str, u=Depends(need("viewer"))):
+def files(rel: str, w: int = 0, u=Depends(need("viewer"))):
+    """?w=<px>: a small, cached copy for thumbnails and the gallery (much faster pages); no w = the full image."""
     try:
         p = storage.path(rel)
     except ValueError:
         raise HTTPException(404)
     if not p.exists():
         raise HTTPException(404)
+    if w and rel.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+        w = max(120, min(int(w), 1200))
+        tp = storage.path(f"_thumbs/{w}/{rel}")
+        try:
+            if not tp.exists() or tp.stat().st_mtime < p.stat().st_mtime:
+                from PIL import Image, ImageOps
+                im = ImageOps.exif_transpose(Image.open(p)).convert("RGB")
+                if im.width > w:
+                    im = im.resize((w, max(1, round(im.height * w / im.width))), Image.LANCZOS)
+                tp.parent.mkdir(parents=True, exist_ok=True)
+                im.save(tp.with_suffix(".tmp"), "JPEG", quality=82)
+                tp.with_suffix(".tmp").replace(tp)
+            return FileResponse(tp, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+        except Exception:
+            pass                                          # any problem: serve the original
     return FileResponse(p, headers={"Cache-Control": "private, max-age=86400"})
 
 
@@ -243,7 +260,8 @@ def state(u=Depends(need("viewer"))):
     with SessionLocal() as s:
         today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
         spend_today = float(s.scalar(select(func.coalesce(func.sum(Usage.cost), 0.0)).where(Usage.ts >= today)) or 0)
-        prods = list(s.scalars(select(Product).where(Product.stage != "rejected").order_by(Product.id)))
+        prods = list(s.scalars(select(Product).where(Product.stage != "rejected")
+                               .options(selectinload(Product.shots)).order_by(Product.id)))   # one query, not one per product
         srcs = list(s.scalars(select(Source).order_by(Source.id.desc())))
         mode = "v2"                                       # one flow: every product goes through the Library and its analysis
         counts = {}
@@ -1117,6 +1135,37 @@ def _shot_refs_view(s, p) -> dict:
     return out
 
 
+@app.post("/api/products/{pid}/photos/{image_id}/remove")
+def product_photo_remove(pid: int, image_id: int, u=Depends(need("editor"))):
+    """Studio: take an input photo away from this product (it is never used again unless restored)."""
+    with SessionLocal() as s:
+        p, img = s.get(Product, pid), s.get(library.LibImage, image_id)
+        if not p or not img or img.key != ((p.data or {}).get("lib_key") or ""):
+            raise HTTPException(404, "Photo not found for this product")
+        img.cut_status = "skip"
+        img.meta = {**(img.meta or {}), "removed": True,
+                    "discarded": {"reason": f"removed in the Studio by {u.email}", "manual": True}}
+        refs = {k: [i for i in v if i != image_id] for k, v in ((p.data or {}).get("shot_refs") or {}).items()}
+        p.data = {**(p.data or {}), "shot_refs": {k: v for k, v in refs.items() if v}}
+        log(s, u.email, f"Removed an input photo from {p.code}")
+        s.commit()
+        return {"ok": True}
+
+
+@app.post("/api/products/{pid}/photos/{image_id}/restore")
+def product_photo_restore(pid: int, image_id: int, u=Depends(need("editor"))):
+    with SessionLocal() as s:
+        p, img = s.get(Product, pid), s.get(library.LibImage, image_id)
+        if not p or not img or img.key != ((p.data or {}).get("lib_key") or ""):
+            raise HTTPException(404, "Photo not found for this product")
+        m = dict(img.meta or {})
+        m.pop("removed", None)
+        m.pop("discarded", None)
+        img.meta, img.cut_status = m, "ok"
+        s.commit()
+        return {"ok": True}
+
+
 class ShotRefsIn(BaseModel):
     kind: str
     ids: list[int]
@@ -1400,8 +1449,10 @@ def library_image(iid: int, body: ImgAct, u=Depends(need("editor"))):
                                     "note": d.get("note", ""), "priority": d.get("priority", 0)}])  # these codes"
             log(s, u.email, f"Library: photo {iid} marked 'use anyway' for {img.key}" + (f" ({len(stuck)} queued item(s) re-synced)" if stuck else ""))
         elif body.action == "restore":              # back from the Discarded section; the AI never discards it again
-            m = {k: v for k, v in (img.meta or {}).items() if k != "discarded"}
+            m = {k: v for k, v in (img.meta or {}).items() if k not in ("discarded", "removed")}
             img.meta = {**m, "keep": True}
+            if img.cut_status == "skip" and img.source != "marker":   # removed in the Studio: usable again
+                img.cut_status = "ok"
             from .planner import mark_stale
             mark_stale(s, img.key)
             log(s, u.email, f"Library: photo {iid} restored for {img.key}")

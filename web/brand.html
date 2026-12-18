@@ -141,6 +141,8 @@ main{max-width:1280px;margin:0 auto;padding:20px 16px 60px;display:grid;gap:16px
 </main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
+const TH=(u,w)=>u&&u.startsWith("/files/")?u+(u.includes("?")?"&":"?")+"w="+w:u;
+
 const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("on"),3200)}
 async function api(p,o={}){const fd=o.body instanceof FormData;const r=await fetch(p,{credentials:"same-origin",...o,headers:o.body&&!fd?{"Content-Type":"application/json"}:{},body:o.body&&!fd?JSON.stringify(o.body):o.body});
@@ -160,7 +162,7 @@ async function load(){D=await api(`/api/brands/${encodeURIComponent(KEY)}?q=${en
   $("#rank").innerHTML=`<option value="">Not in brand order</option>`+Array.from({length:n},(_,i)=>`<option value="${i+1}"${me.rank==i+1?" selected":""}>Brand order #${i+1}</option>`).join("");
   $("#rank").disabled=KEY=="_default";$("#send").disabled=KEY=="_default";
   $("#fields").innerHTML=F.map(([k,l,ta])=>`<label class="field">${l}${ta?`<textarea data-k="${k}">${esc(D.profile[k])}</textarea>`:`<input data-k="${k}" value="${esc(D.profile[k])}">`}</label>`).join("");
-  $("#gold").innerHTML=D.golden.map((g,i)=>`<figure><img src="${esc(g)}" alt="Golden shot ${i+1}"><button type="button" data-del="${i}" aria-label="Remove">✕</button></figure>`).join("")+`<label class="btn sm">+ Add<input type="file" accept="image/*" multiple hidden id="gold-up"></label>`;
+  $("#gold").innerHTML=D.golden.map((g,i)=>`<figure><img src="${esc(TH(g,360))}" loading="lazy" decoding="async" alt="Golden shot ${i+1}"><button type="button" data-del="${i}" aria-label="Remove">✕</button></figure>`).join("")+`<label class="btn sm">+ Add<input type="file" accept="image/*" multiple hidden id="gold-up"></label>`;
   renderShots();renderLists()}
 
 const SH=[["hero","1 · Hero"],["lifestyle","2 · Lifestyle"],["use_case","3 · Use case"],["detail","4 · Detail"]];
@@ -183,11 +185,11 @@ $("#save-shots").onclick=async()=>{const shots={};document.querySelectorAll("#sh
   try{await api(`/api/admin/library/brands/${encodeURIComponent(KEY)}`,{method:"PUT",body:{shots}});toast("Shot cards saved, used from the next generation");await load()}catch(x){toast(x.message)}};
 function renderLists(){
   $("#qn").textContent=D.queue.length;
-  $("#queue").innerHTML=D.queue.map((x,i)=>{const s=ST[x.status]||["mute",x.status];return `<div class="item" draggable="true" data-key="${esc(x.key)}"><span class="n">${i+1}</span>${x.thumb?`<img src="${esc(x.thumb)}" alt="">`:`<span class="ph"></span>`}
+  $("#queue").innerHTML=D.queue.map((x,i)=>{const s=ST[x.status]||["mute",x.status];return `<div class="item" draggable="true" data-key="${esc(x.key)}"><span class="n">${i+1}</span>${x.thumb?`<img src="${esc(TH(x.thumb,240))}" loading="lazy" decoding="async" alt="">`:`<span class="ph"></span>`}
     <span style="min-width:0"><b>${esc(x.code)}</b><small>${esc(x.name)}</small><span class="chip ${s[0]}">${s[1]}</span>${x.memory?` <span class="chip ${x.approved?"ok":"warn"}">${x.approved?"Memory ✓":"Memory to approve"}</span>`:""}${x.studio?` <span class="chip info">Studio: ${esc(x.studio)}</span>`:""}</span>
     <button class="x" type="button" data-rm="${esc(x.key)}" aria-label="Remove ${esc(x.code)} from the queue">✕</button></div>`}).join("")||'<div class="empty">Drag products here.</div>';
   $("#an").textContent=KEY=="_default"?"":`${D.available.length} shown · ${D.available.filter(x=>x.photos).length} with photos`;
-  $("#avail").innerHTML=KEY=="_default"?'<div class="empty">The house style applies to every brand; it has no products of its own.</div>':D.available.map(x=>{const s=ST[x.status]||["mute",x.status];return `<div class="item" draggable="true" data-key="${esc(x.key)}"><span class="n"></span>${x.thumb?`<img src="${esc(x.thumb)}" alt="">`:`<span class="ph"></span>`}
+  $("#avail").innerHTML=KEY=="_default"?'<div class="empty">The house style applies to every brand; it has no products of its own.</div>':D.available.map(x=>{const s=ST[x.status]||["mute",x.status];return `<div class="item" draggable="true" data-key="${esc(x.key)}"><span class="n"></span>${x.thumb?`<img src="${esc(TH(x.thumb,240))}" loading="lazy" decoding="async" alt="">`:`<span class="ph"></span>`}
     <span style="min-width:0"><b>${esc(x.code)}</b><small>${esc(x.name)}${x.category?" · "+esc(x.category):""}</small><span class="chip ${s[0]}">${s[1]}${x.photos>1?` · ${x.photos} photos`:""}</span></span><button class="add" type="button" data-addkey="${esc(x.key)}">Add →</button></div>`}).join("")||'<div class="empty">No products of this brand in the master sheet yet (check the master sheet tab name or Detect words).</div>'}
 async function saveQueue(keys){await api(`/api/brands/${encodeURIComponent(KEY)}/queue`,{method:"PUT",body:{keys}});await load()}
 const qKeys=()=>[...$("#queue").querySelectorAll(".item")].map(x=>x.dataset.key);

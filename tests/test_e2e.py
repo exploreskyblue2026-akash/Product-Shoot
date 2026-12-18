@@ -1901,6 +1901,18 @@ def test_own_photo_and_extra_images():
     assert v["_auto"] is False and all(v[k]["how"] in ("auto", "yours") for k in ("hero", "lifestyle", "use_case", "detail"))
     c.put("/api/admin/settings", json={"auto_photo_split": True})
     assert c.delete(f"/api/products/{q['id']}/extras/{iid}").json()["extras"] == []
+    # thumbnails: ?w= gives a small cached copy, no w = the full image
+    th = c.get(p["extras"][0]["url"].split("?")[0] + "?w=200") if p["extras"] else None
+    full_url = c.get(f"/api/products/{q['id']}").json()["trace"]["photos"][0]["src"]
+    small = c.get(full_url + ("&" if "?" in full_url else "?") + "w=200")
+    assert small.status_code == 200 and Image.open(io.BytesIO(small.content)).width <= 200
+    # remove an input photo from the product, then restore it
+    assert c.post(f"/api/products/{q['id']}/photos/{iid}/remove").status_code == 200
+    tr = c.get(f"/api/products/{q['id']}").json()["trace"]
+    assert iid in [x["id"] for x in tr["discarded"]] and iid not in [x["id"] for x in tr["photos"]]
+    assert c.post(f"/api/library/images/{iid}", json={"action": "restore"}).status_code == 200
+    tr = c.get(f"/api/products/{q['id']}").json()["trace"]
+    assert iid in [x["id"] for x in tr["photos"]]
 
 
 def test_copy_rewrite_researches_on_the_spot():

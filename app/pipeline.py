@@ -246,7 +246,8 @@ def process(pid: int, only: list[int] | None = None):
                                                          rank.get(r["angle"] or "", 5)))]
         # a photo the team uploaded for this product in the Studio always leads: it is the main reference for every shot
         mine = [i.path for i in s.scalars(select(lib.LibImage).where(
-            lib.LibImage.key == key, lib.LibImage.source == "manual", lib.LibImage.dup_of.is_(None))
+            lib.LibImage.key == key, lib.LibImage.source == "manual", lib.LibImage.dup_of.is_(None),
+            lib.LibImage.cut_status != "skip")
             .order_by(lib.LibImage.id.desc())) if i.path]
         if mine:
             kept = [mine[0]] + [k for k in kept if k != mine[0]]
@@ -269,7 +270,8 @@ def process(pid: int, only: list[int] | None = None):
 
         def _path_of(iid):
             img = s.get(lib.LibImage, iid) if isinstance(iid, int) else None
-            return img.path if img is not None and img.path and img.key == key else None
+            return (img.path if img is not None and img.path and img.key == key and img.cut_status != "skip"
+                    and not (img.meta or {}).get("removed") else None)
 
         def _plan_list(kind):                             # photos the analysis chose for this shot (any of the code's)
             out = []

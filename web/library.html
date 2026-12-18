@@ -148,6 +148,8 @@ main{max-width:1280px;margin:0 auto;padding:20px 16px 60px;display:grid;gap:16px
 </main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script type="module">
+const TH=(u,w)=>u&&u.startsWith("/files/")?u+(u.includes("?")?"&":"?")+"w="+w:u;
+
 const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let D=null, done=0, total=0, lib=null, running=false, pauseUntil=0;
 function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("on"),3500)}
@@ -192,7 +194,7 @@ function render(){
   {const by={};rows.forEach(r=>(r.all||[]).forEach(i=>{const m=(i.match||"code in file name").replace(/article number .*/,"article number + colour").replace(/official website.*/,"official website");by[m]=(by[m]||0)+1}));
    const disc=rows.reduce((n,r)=>n+(r.discarded||[]).length,0),sug=D.unmatched.filter(u=>u.suggest&&u.suggest.length).length;
    $("#clu").innerHTML=Object.entries(by).map(([k,n])=>`<button type="button" disabled><b>${n}</b>${esc(k)}</button>`).join("")+`<button type="button" disabled><b>${D.unmatched.length}</b>unmatched</button><button type="button" disabled><b>${sug}</b>unmatched with suggestions</button><button type="button" disabled><b>${disc}</b>discarded</button>`}
-  $("#un").innerHTML=D.unmatched.slice(0,120).map(u=>`<div class="card"><div class="pic"><img src="${esc(u.src)}" alt="" loading="lazy"></div><div class="nm" title="${esc(u.name)}">${esc(u.name)}</div>
+  $("#un").innerHTML=D.unmatched.slice(0,120).map(u=>`<div class="card"><div class="pic"><img src="${esc(TH(u.src,360))}" loading="lazy" decoding="async" alt="" loading="lazy"></div><div class="nm" title="${esc(u.name)}">${esc(u.name)}</div>
     ${u.suggest&&u.suggest.length?`<div class="hint">Could be: ${u.suggest.map(c=>`<button type="button" class="btn sm" data-sug="${esc(c)}" data-for="${u.id}">${esc(c)}</button>`).join(" ")}</div>`:""}<div class="hint">${u.w}×${u.h}${Math.max(u.w,u.h)<800?" · too small to use as a reference":""}</div>${u.web_note?`<div class="note">${esc(u.web_note)}</div>`:""}<input aria-label="Product code" placeholder="Product code" value="${esc((u.name.match(/codes on page: ([^,)]+)/)||[])[1]||(u.suggest&&u.suggest.length==1?u.suggest[0]:""))}" data-code="${u.id}"><div class="acts"><button class="btn sm primary" data-assign="${u.id}" type="button">Assign</button><button class="btn sm" data-act="discard" data-id="${u.id}" type="button">Discard</button></div></div>`).join("")||'<div class="empty">Nothing unmatched.</div>';
 }
 
@@ -257,7 +259,7 @@ async function model(){if(lib)return lib;
   for(const u of["/vendor/bgremoval-1.6.0.mjs","https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.6.0/+esm","https://esm.sh/@imgly/background-removal@1.6.0"]){try{lib=await import(u);return lib}catch(e){console.warn("cut-out model load failed",u,e)}}
   throw new Error("Could not load the cut-out tool. Check your internet connection and reload.")}
 async function cutOne(it){
-  $("#now").innerHTML=`<img src="${esc(it.src)}" alt="">`;
+  $("#now").innerHTML=`<img src="${esc(TH(it.src,360))}" loading="lazy" decoding="async" alt="">`;
   const raw=await (await fetch(it.src,{credentials:"same-origin"})).blob();
   const m=await model();
   const out=await m.removeBackground(raw,{model:"isnet_fp16",output:{format:"image/png"},progress:(k,c,t)=>{if(k.startsWith("fetch")&&t)$("#cqmsg").textContent=`Downloading cut-out model… ${Math.round(c/t*100)}%`}});
