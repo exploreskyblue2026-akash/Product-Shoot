@@ -294,6 +294,10 @@ def product(pid: int, u=Depends(need("viewer"))):
         if not p:
             raise HTTPException(404, "Product not found")
         shots = {sh.no: sh for sh in p.shots}
+        _key = (p.data or {}).get("lib_key") or ""
+        _sent = {r for sh in p.shots for r in (((sh.qc or {}).get("sent") or {}).get("photos") or [])}
+        id_of = {i.path: i.id for i in s.scalars(select(library.LibImage).where(
+            library.LibImage.key == _key, library.LibImage.path.in_(list(_sent))))} if _sent and _key else {}
         return {**product_brief(p), "raw": img_url(p.raw_path), "shot_refs": _shot_refs_view(s, p),
                 "variant_of": (p.data or {}).get("variant_base_code") if (p.data or {}).get("variant_of") else None,
                 "variant_suggest": _variant_suggestions(s, p),
@@ -308,6 +312,8 @@ def product(pid: int, u=Depends(need("viewer"))):
                            "override": ((p.data or {}).get("prompt_override") or {}).get(str(no), ""),
                            "sent": [img_url(r) for r in (((shots[no].qc or {}).get("sent") or {}).get("photos") or [])]
                                    if no in shots else [],
+                           "sent_ids": [id_of.get(r) for r in (((shots[no].qc or {}).get("sent") or {}).get("photos") or [])]
+                                       if no in shots else [],
                            "sent_hero": bool(((shots[no].qc or {}).get("sent") or {}).get("hero")) if no in shots else False}
                           for no, kind in pipeline.SHOT_NAMES.items()],
                 "trace": _trace(s, p)}

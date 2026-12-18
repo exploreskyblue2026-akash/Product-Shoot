@@ -316,6 +316,12 @@ function renderInspect(){const b=$("#insp-body");if(!P){b.innerHTML="";inspSig="
   const pl=T.plan,ap=(pl&&pl.appearance)||{};
   const XS=new Set((P.extras||[]).map(e=>e.image_id));
   const xb=(i,html)=>html.replace(/^<figure /,`<figure draggable="true" data-drag="${i.id}" title="Drag onto a shot box above to use it for that shot" `).replace(/<\/figure>$/,`<button class="btn sm" type="button" ${XS.has(i.id)?`data-unextra="${i.id}">✓ Extra image · remove`:`data-extra="${i.id}" title="Optional: add this photo to the Shopify listing after the 4 shots (fitted to 4:5)">+ Extra image`}</button> <button class="btn sm danger" type="button" data-prm="${i.id}" title="Take this photo away from the product - it is never used again unless restored">✕ Remove</button></figure>`);
+  const sentRow=s=>{const z=(P.shot_refs||{})[s.kind]||{},mine=z.how=="yours";
+    const items=mine?z.photos.map(p=>({u:p.url,id:p.id})):(s.sent||[]).map((u,k)=>({u,id:(s.sent_ids||[])[k]}));
+    const ids=items.map(x=>x.id).filter(Boolean);
+    return `<div class="ph" data-zone="${s.kind}" title="Drop photos here to use them for this shot">${items.map((x,k)=>`<figure class="sent" style="position:relative;width:64px;margin:0"${x.id?` draggable="true" data-drag="${x.id}" data-from="${s.kind}"`:""}><img src="${esc(TH(x.u,160))}" alt="${k==0?"main photo":"extra photo"}" loading="lazy" decoding="async" style="width:64px;height:64px;cursor:zoom-in" onclick="zoom(this.src,this.alt)">${x.id?`<button type="button" class="zx" data-srm="${s.kind}:${x.id}" data-ids="${ids.join(",")}" aria-label="Remove this photo from the shot">×</button>`:""}<br>${k==0?"main photo":"extra photo"}</figure>`).join("")||'<span class="hint">No photos yet - drop or add one.</span>'}${s.sent_hero&&!mine?'<figure><span class="hint">+ approved hero</span></figure>':""}
+      <label class="btn sm" style="cursor:pointer;align-self:center">+ Add photo<input type="file" accept="image/*" hidden data-zup="${s.kind}"></label></div>
+      ${mine?'<p class="hint" style="margin:2px 0 6px">Your pick - used at the next regenerate.</p>':""}`};
   const SK=[["hero","1 · Hero"],["lifestyle","2 · Lifestyle"],["use_case","3 · Use case"],["detail","4 · Detail"]],SR=P.shot_refs||{},AUTO=SR._auto!==false;
   const zones=`<h3>Photos each shot copies <span class="hint">· ${AUTO?"the research picks them; drag photos from below to change":"MANUAL: drag the input photos below into each shot's box"} (first = main), × to remove, or drop a new file</span></h3>
   <div class="zones">${SK.map(([k,l])=>{const z=SR[k]||{photos:[],how:"auto"};return `<div class="zone" data-zone="${k}" aria-label="Photos for ${l}">
@@ -337,7 +343,7 @@ function renderInspect(){const b=$("#insp-body");if(!P){b.innerHTML="";inspSig="
     <p class="hint" style="margin:6px 0 0">Wrong? Fix it in the <a href="/library">Library</a> (Analysis &amp; shot plan → Edit / Re-analyse).</p>`:'<p class="hint">No analysis yet. It runs automatically before the first shot.</p>'}
   <h3>3 · Prompts &amp; photos sent for each shot</h3>
   <div class="pgrid">${P.shots.map((s,i)=>`<div class="pcard"><div class="row"><b>${i+1} · ${LBL(s)}</b>${s.model?`<span class="chip mute mono">${esc(s.model)}</span>`:""}${s.override?'<span class="chip warn">your edited prompt</span>':""}</div>
-    ${s.sent&&s.sent.length?`<div class="ph">${s.sent.map((u,k)=>`<figure class="sent"><img src="${esc(TH(u,160))}" alt="" loading="lazy" decoding="async" style="width:64px;height:64px"><br>${k==0?"main photo":"extra photo"}</figure>`).join("")}${s.sent_hero?'<figure><span class="hint">+ approved hero</span></figure>':""}</div>`:'<span class="hint">Not generated yet.</span>'}
+    ${sentRow(s)}
     <textarea data-pt="${s.no}" spellcheck="false" placeholder="The prompt appears after the first generation. You can also write your own here.">${esc(s.override||s.prompt||"")}</textarea>
     <div class="row"><button class="btn sm" type="button" data-copy="${s.no}">⧉ Copy</button><button class="btn sm primary" type="button" data-pregen="${s.no}">Save &amp; regenerate</button>${s.override?`<button class="btn sm" type="button" data-preset="${s.no}">Back to planned prompt</button>`:""}</div></div>`).join("")}</div>
   <p class="hint">Blue border = sent to the image model. Use <b>Adjust note</b> above for a quick tweak, or edit the whole prompt here. Your edited prompt is used for that shot until you go back to the planned one.</p>`}
@@ -402,7 +408,8 @@ $("#v2-codes-add").addEventListener("click",async()=>{const v=$("#v2-codes").val
     if(r.sent_to_library&&r.sent_to_library.length)bits.push(`${r.sent_to_library.length} sent to the Library for research first (${r.sent_to_library.join(", ")}) - they'll appear here once ready`);
     if(r.not_found&&r.not_found.length)bits.push(`not found: ${r.not_found.join(", ")}`);
     toast(bits.join(". ")||"Nothing to queue");await refresh()}catch(e){toast(e.message)}});
-const zoneIds=k=>((P.shot_refs||{})[k]||{photos:[]}).photos.map(x=>x.id);
+const zoneIds=k=>{const z=((P.shot_refs||{})[k]||{photos:[]}).photos.map(x=>x.id);if(z.length)return z;
+  const sh=(P.shots||[]).find(x=>x.kind==k);return ((sh&&sh.sent_ids)||[]).filter(Boolean)};   // nothing picked yet: start from what it last used
 async function setZone(k,ids){try{const r=await api(`/api/products/${P.id}/shot-refs`,{method:"PUT",body:{kind:k,ids}});P.shot_refs=r.shot_refs;inspSig="";renderInspect();toast("Saved. Press Regenerate on that shot to use these photos.")}catch(x){toast(x.message)}}
 document.addEventListener("dragstart",e=>{const d=e.target.closest&&e.target.closest("[data-drag]");if(!d)return;e.dataTransfer.setData("text/plain",JSON.stringify({id:+d.dataset.drag,from:d.dataset.from||""}));e.dataTransfer.effectAllowed="copyMove"});
 document.addEventListener("dragover",e=>{const z=e.target.closest&&e.target.closest("[data-zone]");if(!z)return;e.preventDefault();z.classList.add("over")});
@@ -414,6 +421,9 @@ document.addEventListener("drop",async e=>{const z=e.target.closest&&e.target.cl
   if(d.from&&d.from!=k)await setZone(d.from,zoneIds(d.from).filter(x=>x!=d.id))});
 async function zoneUpload(k,f){const fd=new FormData();fd.append("file",f);try{const r=await api(`/api/products/${P.id}/shot-photo/${k}`,{method:"POST",body:fd});P.shot_refs=r.shot_refs;inspSig="";renderInspect();toast("New photo added to that shot. Press Regenerate on it.")}catch(x){toast(x.message)}}
 document.addEventListener("change",e=>{if(e.target.dataset&&e.target.dataset.zup&&e.target.files.length&&P){zoneUpload(e.target.dataset.zup,e.target.files[0]);e.target.value=""}});
+document.addEventListener("click",async e=>{const r=e.target.closest("[data-srm]");if(!r||!P)return;e.stopPropagation();
+  const [k,id]=r.dataset.srm.split(":"),left=r.dataset.ids.split(",").map(Number).filter(x=>x&&x!=+id);
+  if(!left.length)return toast("A shot needs at least one photo - add another first, then remove this one");await setZone(k,left)});
 document.addEventListener("click",async e=>{const r=e.target.closest("[data-zrm],[data-zreset]");if(!r||!P)return;
   if(r.dataset.zreset)return setZone(r.dataset.zreset,[]);const [k,id]=r.dataset.zrm.split(":");await setZone(k,zoneIds(k).filter(x=>x!=+id))});
 document.addEventListener("click",async e=>{const g=e.target.closest("#var-go,#var-stop");if(!g||!P)return;
