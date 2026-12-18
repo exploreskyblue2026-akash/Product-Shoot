@@ -83,6 +83,10 @@ button.li{cursor:pointer}button.li:hover{border-color:var(--azure)}
 .progress i{display:block;height:100%;background:var(--azure);transition:width .4s}
 
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.usefor{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:4px 0}
+.uf{width:26px;height:26px;border-radius:6px;border:1.5px solid #3a4660;background:transparent;color:inherit;font-weight:700;cursor:pointer;padding:0}
+.uf.on{background:#3b82f6;border-color:#3b82f6;color:#fff}
+.mainb{font-size:10px;background:#3b82f6;color:#fff;padding:1px 5px;border-radius:4px;margin-left:2px}
 .zoomi{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.6);color:#fff;border-radius:6px;padding:2px 7px;font-size:15px;cursor:zoom-in}
 .zones{display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:8px;margin:6px 0 10px}
 .zone{border:1.5px dashed #3a4660;border-radius:10px;padding:8px;min-height:120px;display:flex;flex-direction:column}
@@ -315,27 +319,31 @@ function renderInspect(){const b=$("#insp-body");if(!P){b.innerHTML="";inspSig="
   const fig=(i,cls,cap)=>`<figure class="${cls}"><img src="${esc(TH(i.src,320))}" alt="Input photo" loading="lazy" decoding="async" title="Click to enlarge" style="cursor:zoom-in" onclick="zoom(this.src,this.alt)">${cap}</figure>`;
   const pl=T.plan,ap=(pl&&pl.appearance)||{};
   const XS=new Set((P.extras||[]).map(e=>e.image_id));
-  const xb=(i,html)=>html.replace(/^<figure /,`<figure draggable="true" data-drag="${i.id}" title="Drag onto a shot box above to use it for that shot" `).replace(/<\/figure>$/,`<button class="btn sm" type="button" ${XS.has(i.id)?`data-unextra="${i.id}">✓ Extra image · remove`:`data-extra="${i.id}" title="Optional: add this photo to the Shopify listing after the 4 shots (fitted to 4:5)">+ Extra image`}</button> <button class="btn sm danger" type="button" data-prm="${i.id}" title="Take this photo away from the product - it is never used again unless restored">✕ Remove</button></figure>`);
+  const xb=(i,html)=>html.replace(/^<figure /,`<figure draggable="true" data-drag="${i.id}" title="Drag onto a shot box above to use it for that shot" `).replace(/<\/figure>$/,`<button class="btn sm" type="button" ${XS.has(i.id)?`data-unextra="${i.id}" title="Remove from the extra listing images">✓ Extra`:`data-extra="${i.id}" title="Optional: add this photo to the Shopify listing after the 4 shots (fitted to 4:5)">+ Extra`}</button> <button class="btn sm danger" type="button" data-prm="${i.id}" title="Remove this photo from the product (restore it from Discarded)" aria-label="Remove photo">✕</button></figure>`);
   const sentRow=s=>{const z=(P.shot_refs||{})[s.kind]||{},mine=z.how=="yours";
     const items=mine?z.photos.map(p=>({u:p.url,id:p.id})):(s.sent||[]).map((u,k)=>({u,id:(s.sent_ids||[])[k]}));
     const ids=items.map(x=>x.id).filter(Boolean);
     return `<div class="ph" data-zone="${s.kind}" title="Drop photos here to use them for this shot">${items.map((x,k)=>`<figure class="sent" style="position:relative;width:64px;margin:0"${x.id?` draggable="true" data-drag="${x.id}" data-from="${s.kind}"`:""}><img src="${esc(TH(x.u,160))}" alt="${k==0?"main photo":"extra photo"}" loading="lazy" decoding="async" style="width:64px;height:64px;cursor:zoom-in" onclick="zoom(this.src,this.alt)">${x.id?`<button type="button" class="zx" data-srm="${s.kind}:${x.id}" data-ids="${ids.join(",")}" aria-label="Remove this photo from the shot">×</button>`:""}<br>${k==0?"main photo":"extra photo"}</figure>`).join("")||'<span class="hint">No photos yet - drop or add one.</span>'}${s.sent_hero&&!mine?'<figure><span class="hint">+ approved hero</span></figure>':""}
       <label class="btn sm" style="cursor:pointer;align-self:center">+ Add photo<input type="file" accept="image/*" hidden data-zup="${s.kind}"></label></div>
       ${mine?'<p class="hint" style="margin:2px 0 6px">Your pick - used at the next regenerate.</p>':""}`};
+  const KN=["hero","lifestyle","use_case","detail"];
+  const useFor=i=>{const info=`${i.w}×${i.h} · ${i.angle||"no angle"} · ${i.source}${i.sharpness!=null?" · sharpness "+i.sharpness:""}${i.flags&&i.flags.length?" · note: "+i.flags.join(", "):""} · ${(i.name||"").split("/").pop()}`;
+    return `<div class="usefor" role="group" aria-label="Use this photo for shots" title="${esc(info)}"><span class="hint">Use for</span>${KN.map((k,n)=>{const on=zoneIds(k).includes(i.id);return `<button type="button" class="uf${on?" on":""}" data-uf="${k}:${i.id}" aria-pressed="${on}" title="${on?"Used":"Use"} for shot ${n+1}">${n+1}</button>`}).join("")}${i.primary?'<span class="mainb">main</span>':""}</div>`};
   const SK=[["hero","1 · Hero"],["lifestyle","2 · Lifestyle"],["use_case","3 · Use case"],["detail","4 · Detail"]],SR=P.shot_refs||{},AUTO=SR._auto!==false;
-  const zones=`<h3>Photos each shot copies <span class="hint">· ${AUTO?"the research picks them; drag photos from below to change":"MANUAL: drag the input photos below into each shot's box"} (first = main), × to remove, or drop a new file</span></h3>
-  <div class="zones">${SK.map(([k,l])=>{const z=SR[k]||{photos:[],how:"auto"};return `<div class="zone" data-zone="${k}" aria-label="Photos for ${l}">
-    <div class="zh"><b>${l}</b><span class="hint">${z.how=="yours"?"your pick":z.how=="research"?"research's pick":AUTO?"automatic":"not set · uses the main photo"}</span></div>
+  const zones=`<h3 title="First photo = main. Drag photos in, use the 1-4 buttons under each photo, × to remove, or drop a new file.">Photos each shot copies <span class="hint">· ${AUTO?"research picks":"manual"}</span></h3>
+  <div class="zones">${SK.map(([k,l])=>{let z=SR[k]||{photos:[],how:"auto"};
+    if(!z.photos.length){const sh=(P.shots||[]).find(x=>x.kind==k)||{};const ph=(sh.sent||[]).map((u,ix)=>({url:u,id:(sh.sent_ids||[])[ix]})).filter(x=>x.id);if(ph.length)z={photos:ph,how:"last"}}return `<div class="zone" data-zone="${k}" aria-label="Photos for ${l}">
+    <div class="zh"><b>${l}</b><span class="hint">${z.how=="yours"?"your pick":z.how=="research"?"research's pick":z.how=="last"?"last used":AUTO?"automatic":"not set · uses the main photo"}</span></div>
     <div class="zp">${z.photos.map((ph,ix)=>`<span class="zt" draggable="true" data-drag="${ph.id}" data-from="${k}"><img src="${esc(TH(ph.url,160))}" loading="lazy" decoding="async" alt="Photo ${ix+1} for ${l}" onclick="zoom(this.src,this.alt)">${ix==0?'<em>main</em>':''}<button type="button" class="zx" data-zrm="${k}:${ph.id}" aria-label="Remove from ${l}">×</button></span>`).join("")||'<span class="hint">drop photos here</span>'}</div>
     <label class="btn sm" style="cursor:pointer;margin-top:4px">+ New photo<input type="file" accept="image/*" hidden data-zup="${k}"></label>
     ${z.how=="yours"?`<button type="button" class="btn sm" data-zreset="${k}" style="margin-top:4px">${AUTO?"Use research's pick":"Clear"}</button>`:""}</div>`}).join("")}</div>`;
   const variant=`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 8px">${P.variant_of?`<span class="chip">Colour variant of <b>${esc(P.variant_of)}</b> · shots 2-4 shared, only the hero is recoloured</span><button class="btn sm" type="button" id="var-stop">Stop being a variant</button>`:
-    `<label for="var-base" class="hint">Colour variant of an already-shot product? (shots 2-4 reused, only the hero recoloured)</label><input id="var-base" list="var-list" placeholder="base product code" style="width:170px"><datalist id="var-list">${(P.variant_suggest||[]).map(c=>`<option value="${esc(c)}">`).join("")}</datalist><button class="btn sm" type="button" id="var-go">Make variant</button>`}</div>`;
+    `<label for="var-base" class="hint" title="Shots 2-4 are reused from that product; only the hero is recoloured">Colour variant of</label><input id="var-base" list="var-list" placeholder="base product code" style="width:170px"><datalist id="var-list">${(P.variant_suggest||[]).map(c=>`<option value="${esc(c)}">`).join("")}</datalist><button class="btn sm" type="button" id="var-go">Make variant</button>`}</div>`;
   b.innerHTML=`${variant}${zones}
   ${(P.extras||[]).length?`<h3>Extra listing images (optional, pushed after the 4 shots)</h3><div class="ph">${P.extras.map(e=>`<figure><img src="${esc(TH(e.url,320))}" loading="lazy" decoding="async" alt="Extra listing image" style="cursor:zoom-in" onclick="zoom(this.src,this.alt)"><figcaption class="hint">${esc(e.how||"")}</figcaption><button class="btn sm" type="button" data-unextra="${e.image_id}">Remove</button> ${e.original?`<button class="btn sm" type="button" data-xorig="${e.image_id}">Use original</button>`:`<button class="btn sm" type="button" data-xstyle="${e.image_id}" title="Same picture, re-lit and colour-matched to this shoot (one paid image)">✨ Restyle to our look</button>`}</figure>`).join("")}</div>`:""}
-  <div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0 2px"><label class="btn sm" style="cursor:pointer">⬆ Upload my own photo<input type="file" id="own-photo" accept="image/*" hidden></label><span class="hint">Optional: a clear photo of the real product. It becomes the main reference for every shot, then press Regenerate.</span></div>
+  <div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0 2px"><label class="btn sm" style="cursor:pointer" title="Optional: a clear photo of the real product. It becomes the main reference for every shot, then press Regenerate.">⬆ Upload my own photo<input type="file" id="own-photo" accept="image/*" hidden></label></div>
   <h3>1 · Clustering: photos filed under this code</h3>
-  <div class="ph">${T.photos.map(i=>xb(i,fig(i,sentAll.has(i.src)?"sent":"",`${esc(i.w)}×${esc(i.h)} · ${esc(i.angle||"no angle")}${i.primary?" · main":""}<br>${esc(i.source)}${i.sharpness!=null?" · sharp "+esc(i.sharpness):""}${i.flags&&i.flags.length?`<br>⚠ ${esc(i.flags.join(", "))}${i.override?" · using anyway":` <button class="btn sm" type="button" data-use-anyway="${i.id}">Use anyway</button>`}`:""}${sentAll.has(i.src)?"<br><b>sent to the image model</b>":""}<br><span title="${esc(i.name)}">${esc((i.name||"").split("/").pop().slice(0,34))}</span>`))).join("")||'<span class="hint">No library photos (added directly to the queue).</span>'}</div>
+  <div class="ph">${T.photos.map(i=>xb(i,fig(i,sentAll.has(i.src)?"sent":"",useFor(i)))).join("")||'<span class="hint">No library photos (added directly to the queue).</span>'}</div>
   ${T.discarded.length?`<h3>Discarded for this code</h3><div class="ph">${T.discarded.map(i=>fig(i,"bad",`${esc(i.reason||"skipped")}<br><button class="btn sm" type="button" data-restore="${i.id}">Restore</button>`)).join("")}</div>`:""}
   <h3>2 · Analysis${pl?` · ${esc(pl.model||"")}${pl.approved?" · approved":pl.review?" · needs review":""}${pl.stale?" · photos changed, re-analyse":""}`:""}</h3>
   ${pl?`<dl class="facts"><dt>Product</dt><dd>${esc(JS(pl.identity))}</dd><dt>Colours</dt><dd>${esc(JS(ap.colours))}</dd><dt>Material</dt><dd>${esc(JS(ap.materials))} ${esc(ap.finish||"")}</dd>
@@ -346,7 +354,7 @@ function renderInspect(){const b=$("#insp-body");if(!P){b.innerHTML="";inspSig="
     ${sentRow(s)}
     <textarea data-pt="${s.no}" spellcheck="false" placeholder="The prompt appears after the first generation. You can also write your own here.">${esc(s.override||s.prompt||"")}</textarea>
     <div class="row"><button class="btn sm" type="button" data-copy="${s.no}">⧉ Copy</button><button class="btn sm primary" type="button" data-pregen="${s.no}">Save &amp; regenerate</button>${s.override?`<button class="btn sm" type="button" data-preset="${s.no}">Back to planned prompt</button>`:""}</div></div>`).join("")}</div>
-  <p class="hint">Blue border = sent to the image model. Use <b>Adjust note</b> above for a quick tweak, or edit the whole prompt here. Your edited prompt is used for that shot until you go back to the planned one.</p>`}
+  `}
 function renderStage(){
   if(!P){$("#p-code").textContent="—";$("#p-name").textContent="Add an input to start";$("#gallery").innerHTML="";$("#actions").innerHTML="";$("#qc").innerHTML="";$("#p-state").textContent="—";renderInspect();return}
   $("#p-code").textContent=P.code+(P.brand?" · "+P.brand:"");$("#p-name").textContent=P.name;
@@ -421,6 +429,10 @@ document.addEventListener("drop",async e=>{const z=e.target.closest&&e.target.cl
   if(d.from&&d.from!=k)await setZone(d.from,zoneIds(d.from).filter(x=>x!=d.id))});
 async function zoneUpload(k,f){const fd=new FormData();fd.append("file",f);try{const r=await api(`/api/products/${P.id}/shot-photo/${k}`,{method:"POST",body:fd});P.shot_refs=r.shot_refs;inspSig="";renderInspect();toast("New photo added to that shot. Press Regenerate on it.")}catch(x){toast(x.message)}}
 document.addEventListener("change",e=>{if(e.target.dataset&&e.target.dataset.zup&&e.target.files.length&&P){zoneUpload(e.target.dataset.zup,e.target.files[0]);e.target.value=""}});
+document.addEventListener("click",async e=>{const u=e.target.closest("[data-uf]");if(!u||!P)return;const [k,id]=u.dataset.uf.split(":");
+  const cur=zoneIds(k),ids=cur.includes(+id)?cur.filter(x=>x!=+id):[...cur,+id];
+  if(!ids.length)return toast("This is the shot's only photo - turn another photo on for it first");
+  if(ids.length>3)return toast("A shot uses up to 3 photos - turn one off first");await setZone(k,ids)});
 document.addEventListener("click",async e=>{const r=e.target.closest("[data-srm]");if(!r||!P)return;e.stopPropagation();
   const [k,id]=r.dataset.srm.split(":"),left=r.dataset.ids.split(",").map(Number).filter(x=>x&&x!=+id);
   if(!left.length)return toast("A shot needs at least one photo - add another first, then remove this one");await setZone(k,left)});
