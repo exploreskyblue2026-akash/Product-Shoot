@@ -316,13 +316,13 @@ function renderInspect(){const b=$("#insp-body");if(!P){b.innerHTML="";inspSig="
   const pl=T.plan,ap=(pl&&pl.appearance)||{};
   const XS=new Set((P.extras||[]).map(e=>e.image_id));
   const xb=(i,html)=>html.replace(/^<figure /,`<figure draggable="true" data-drag="${i.id}" title="Drag onto a shot box above to use it for that shot" `).replace(/<\/figure>$/,`<button class="btn sm" type="button" ${XS.has(i.id)?`data-unextra="${i.id}">✓ Extra image · remove`:`data-extra="${i.id}" title="Optional: add this photo to the Shopify listing after the 4 shots (fitted to 4:5)">+ Extra image`}</button></figure>`);
-  const SK=[["hero","1 · Hero"],["lifestyle","2 · Lifestyle"],["use_case","3 · Use case"],["detail","4 · Detail"]],SR=P.shot_refs||{};
-  const zones=`<h3>Photos each shot copies <span class="hint">· drag photos from below into a box (first = main), × to remove, or drop a new file</span></h3>
+  const SK=[["hero","1 · Hero"],["lifestyle","2 · Lifestyle"],["use_case","3 · Use case"],["detail","4 · Detail"]],SR=P.shot_refs||{},AUTO=SR._auto!==false;
+  const zones=`<h3>Photos each shot copies <span class="hint">· ${AUTO?"the research picks them; drag photos from below to change":"MANUAL: drag the input photos below into each shot's box"} (first = main), × to remove, or drop a new file</span></h3>
   <div class="zones">${SK.map(([k,l])=>{const z=SR[k]||{photos:[],how:"auto"};return `<div class="zone" data-zone="${k}" aria-label="Photos for ${l}">
-    <div class="zh"><b>${l}</b><span class="hint">${z.how=="yours"?"your pick":z.how=="research"?"research's pick":"automatic"}</span></div>
+    <div class="zh"><b>${l}</b><span class="hint">${z.how=="yours"?"your pick":z.how=="research"?"research's pick":AUTO?"automatic":"not set · uses the main photo"}</span></div>
     <div class="zp">${z.photos.map((ph,ix)=>`<span class="zt" draggable="true" data-drag="${ph.id}" data-from="${k}"><img src="${esc(ph.url)}" alt="Photo ${ix+1} for ${l}" onclick="zoom(this.src,this.alt)">${ix==0?'<em>main</em>':''}<button type="button" class="zx" data-zrm="${k}:${ph.id}" aria-label="Remove from ${l}">×</button></span>`).join("")||'<span class="hint">drop photos here</span>'}</div>
     <label class="btn sm" style="cursor:pointer;margin-top:4px">+ New photo<input type="file" accept="image/*" hidden data-zup="${k}"></label>
-    ${z.how=="yours"?`<button type="button" class="btn sm" data-zreset="${k}" style="margin-top:4px">Use research's pick</button>`:""}</div>`}).join("")}</div>`;
+    ${z.how=="yours"?`<button type="button" class="btn sm" data-zreset="${k}" style="margin-top:4px">${AUTO?"Use research's pick":"Clear"}</button>`:""}</div>`}).join("")}</div>`;
   const variant=`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 8px">${P.variant_of?`<span class="chip">Colour variant of <b>${esc(P.variant_of)}</b> · shots 2-4 shared, only the hero is recoloured</span><button class="btn sm" type="button" id="var-stop">Stop being a variant</button>`:
     `<label for="var-base" class="hint">Colour variant of an already-shot product? (shots 2-4 reused, only the hero recoloured)</label><input id="var-base" list="var-list" placeholder="base product code" style="width:170px"><datalist id="var-list">${(P.variant_suggest||[]).map(c=>`<option value="${esc(c)}">`).join("")}</datalist><button class="btn sm" type="button" id="var-go">Make variant</button>`}</div>`;
   b.innerHTML=`${variant}${zones}

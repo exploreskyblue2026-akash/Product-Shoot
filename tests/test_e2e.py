@@ -1895,6 +1895,11 @@ def test_own_photo_and_extra_images():
     assert r.status_code == 200 and r.json()["shot_refs"]["detail"]["how"] == "yours", r.text
     r = c.put(f"/api/products/{q['id']}/shot-refs", json={"kind": "detail", "ids": []})
     assert r.json()["shot_refs"]["detail"]["how"] != "yours"
+    # manual split: the research's picks are not used or shown; an empty box falls back to the main photo
+    c.put("/api/admin/settings", json={"auto_photo_split": False})
+    v = c.get(f"/api/products/{q['id']}").json()["shot_refs"]
+    assert v["_auto"] is False and all(v[k]["how"] in ("auto", "yours") for k in ("hero", "lifestyle", "use_case", "detail"))
+    c.put("/api/admin/settings", json={"auto_photo_split": True})
     assert c.delete(f"/api/products/{q['id']}/extras/{iid}").json()["extras"] == []
 
 

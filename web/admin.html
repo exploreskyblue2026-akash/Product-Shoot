@@ -169,6 +169,7 @@ pre.prompt{margin:0;font-family:var(--f-mono);font-size:12px;line-height:1.55;wh
       <h2 class="big">Autopilot rules</h2>
       <section class="panel">
         <div class="form2">
+          <div class="field"><label for="s-auto_photo_split">Input photos per shot</label><select id="s-auto_photo_split" data-setting="auto_photo_split" data-type="bool"><option value="true">Automatic · the research picks photos for each shot</option><option value="false">Manual · I place photos for each shot in the Studio</option></select></div>
           <div class="field"><label for="s-plan_review">Plan approval before generating</label><select id="s-plan_review" data-setting="plan_review"><option value="never">Never · generate straight away (default)</option><option value="flagged">Only plans the analysis flags as risky</option><option value="always">Always</option></select></div>
           <div class="field"><label for="s-model_planner">Analysis / SEO model</label><input id="s-model_planner" class="mono" data-setting="model_planner" placeholder="auto"></div>
           <div class="field" style="grid-column:1/-1"><label for="s-house_look">House look: the same light, colour and finish in every image of every product (one line per rule)</label><textarea id="s-house_look" data-setting="house_look" rows="7" class="mono" style="font-size:12px"></textarea></div>

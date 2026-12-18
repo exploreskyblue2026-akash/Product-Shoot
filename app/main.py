@@ -683,7 +683,7 @@ SETTING_KEYS = ["library_autoscan", "library_focus", "library_drive_copy", "auto
                 "max_cost_product", "daily_budget", "hero_gate", "qc_mode", "usd_inr",
                 "model_hero", "model_detail", "model_use_case", "model_lifestyle", "escalate_model",
                 "plan_review", "model_planner", "model_vision", "hero_real_pixels", "reuse_inputs", "max_attempts_shot", "reuse_min_px", "model_edit", "static_rules", "house_look", "hero_review",
-                "use_openrouter", "use_shopify", "use_drive", "use_websites", "auto_prepare", "auto_send_studio", "store_first"]
+                "use_openrouter", "use_shopify", "use_drive", "use_websites", "auto_prepare", "auto_send_studio", "store_first", "auto_photo_split"]
 
 
 @app.get("/api/admin/settings")
@@ -695,6 +695,7 @@ def get_settings(u=Depends(need("admin"))):
         from .planner import house_look
         out["house_look"] = house_look(s)
         out["plan_review"] = get_setting(s, "plan_review", "never")
+        out["auto_photo_split"] = get_setting(s, "auto_photo_split", True)
         for k, d in (("use_openrouter", False), ("use_shopify", True), ("use_drive", True), ("use_websites", True)):
             out[k] = get_setting(s, k, d)
         return out
@@ -1096,10 +1097,11 @@ def _shot_refs_view(s, p) -> dict:
     lp = s.scalar(select(LibProduct).where(LibProduct.key == key)) if key else None
     rec = ((lp.data or {}).get("plan") or {}) if lp else {}
     ids, plan = rec.get("photos") or [], rec.get("json") or {}
-    out = {}
+    auto = get_setting(s, "auto_photo_split", True)
+    out = {"_auto": auto}
     for k in SHOT_KINDS:
         chosen, how = list(manual.get(k) or []), "yours"
-        if not chosen:
+        if not chosen and auto:
             how = "research"
             for ix in ((plan.get("shots") or {}).get(k) or {}).get("reference_photos") or []:
                 try:

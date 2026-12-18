@@ -283,6 +283,7 @@ def process(pid: int, only: list[int] | None = None):
             return out[:3]
 
         manual_refs = (p.data or {}).get("shot_refs") or {}
+        auto_split = get_setting(s, "auto_photo_split", True)     # off: the research's per-shot photo picks are ignored
         # colour variant of an already-shot product: its hero is the base hero with ONLY the product's colour changed
         variant_hero = None
         vb = s.get(Product, (p.data or {}).get("variant_of")) if (p.data or {}).get("variant_of") else None
@@ -331,13 +332,16 @@ def process(pid: int, only: list[int] | None = None):
             # which photos this shot copies: the team's own pick for this shot (Studio drag & drop) > the photo
             # uploaded for the whole product > the analysis's pick for this shot > the best photos in general
             picked = [x for x in (_path_of(i) for i in (manual_refs.get(sh.kind) or [])) if x]
-            planned = _plan_list(sh.kind)
+            planned = _plan_list(sh.kind) if auto_split else []
             if picked:
                 main_rel, pool = picked[0], picked[1:] + ([k for k in kept if k not in picked][:1] if len(picked) == 1 else [])
             elif mine:
                 main_rel, pool = mine[0], [k for k in planned + kept if k != mine[0]]
             elif planned:
                 main_rel, pool = planned[0], planned[1:] + [k for k in kept if k not in planned]
+            elif not auto_split:                          # manual split, nothing placed for this shot: main photo
+                main_rel = kept[0]
+                pool = [k for k in kept if k != main_rel]
             else:
                 main_rel = plan_refs.get(sh.kind) or kept[0]
                 pool = [k for k in kept if k != main_rel]
