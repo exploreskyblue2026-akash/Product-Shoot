@@ -59,6 +59,16 @@ dialog textarea{width:100%;min-height:90px;box-sizing:border-box;font:inherit;pa
 .pick{display:flex;gap:8px;flex-wrap:wrap}.pick button{padding:0;border:2px solid transparent;border-radius:8px;background:none;cursor:pointer;position:relative}
 .pick button[aria-pressed="true"]{border-color:var(--azure)}.pick img{width:64px;height:80px;object-fit:cover;border-radius:6px;display:block}
 .pick em{position:absolute;left:3px;bottom:3px;font-size:10px;background:var(--azure);color:#fff;padding:0 4px;border-radius:4px;font-style:normal}
+.inp{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:12px;display:grid;gap:10px}
+.inp h3{margin:0;font-size:14px}.inp .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start}
+.ip{width:118px;display:grid;gap:4px;position:relative}
+.ip img{width:118px;height:148px;object-fit:cover;border-radius:8px;background:var(--sunk);cursor:grab;display:block}
+.ip .x{position:absolute;right:-6px;top:-6px;width:22px;height:22px;border-radius:50%;border:0;background:var(--bad,#dc2626);color:#fff;cursor:pointer;font-size:13px;line-height:22px;padding:0}
+.ip .use{display:flex;gap:3px}.ip .use button{flex:1;padding:2px 0;font-size:11px;border-radius:4px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
+.ip .use button[aria-pressed="true"]{background:var(--azure);border-color:var(--azure);color:#fff}
+.up{width:118px;height:148px;border:2px dashed var(--line);border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--muted);font-size:12px;text-align:center;cursor:pointer;padding:6px;box-sizing:border-box}
+.up.on,.shot.drop{outline:3px dashed var(--azure);outline-offset:2px}
+.refs{display:flex;gap:4px;align-items:center;font-size:11px;color:var(--muted)}.refs img{width:30px;height:38px;object-fit:cover;border-radius:4px}
 .empty{border:1px dashed var(--line);border-radius:12px;padding:40px;text-align:center;color:var(--muted)}
 kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:11px}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:99;max-width:90vw}
@@ -115,6 +125,34 @@ const CHK={shape_match:"Shape",colour_match:"Colour",label_text:"Logo & text",so
 const CAUSE={input_photo:["warn","Input photo"],brief:["warn","Instructions"],product_facts:["warn","Product research"],model:["info","Image model"],none:["ok","Looks fine"]};
 let L=[],F="",CUR=null,P=null,busyShot={},dlgNo=0,dlgIds=[];
 const $$=s=>[...document.querySelectorAll(s)];
+
+function refThumbs(no){const z=(P.shot_refs||{})[KIND[no]]||{photos:[]};return z.photos.length?z.photos.map((p,i)=>`<img src="${esc(TH(p.url,80))}" alt="" title="${i?"extra":"main"} photo">`).join(""):"auto"}
+function inputs(){const ph=P.trace.photos||[];
+  return `<section class="inp" aria-label="Input photos"><h3>Input photos <span class="hint">· drag a photo onto a shot, or tap 1·2·3·4 to choose which shots copy it (up to 3 per shot, first = main)</span></h3>
+  <div class="row">${ph.map(p=>`<div class="ip"><img src="${esc(TH(p.src,240))}" alt="Input photo" draggable="true" data-drag="${p.id}" data-zoom="${esc(p.src)}" loading="lazy">
+    <button class="x" type="button" data-rm="${p.id}" aria-label="Remove this photo">×</button>
+    <div class="use">${[1,2,3,4].map(n=>`<button type="button" data-use="${n}" data-pid="${p.id}" aria-pressed="${shotRefIds(n).includes(p.id)&&!!((P.shot_refs||{})[KIND[n]]||{photos:[]}).photos.length}" title="Use for ${LBL[n]}">${n}</button>`).join("")}</div></div>`).join("")}
+  <label class="up" id="upbox" title="Drop a photo file here or click to choose">＋<b>Add photo</b>drop a file or click<input type="file" accept="image/*" hidden id="upfile"></label></div></section>`}
+async function setRefs(no,ids){await api(`/api/products/${P.id}/shot-refs`,{method:"PUT",body:{kind:KIND[no],ids}});await loadP()}
+async function upload(file,no){const fd=new FormData();fd.append("file",file);toast("Uploading…");
+  try{await api(no?`/api/products/${P.id}/shot-photo/${KIND[no]}`:`/api/products/${P.id}/photo`,{method:"POST",body:fd});toast(no?`Photo added to ${LBL[no]}`:"Photo added");await loadP()}catch(e){toast(e.message)}}
+document.addEventListener("change",e=>{if(e.target.id=="upfile"&&e.target.files[0])upload(e.target.files[0])});
+document.addEventListener("dragstart",e=>{const d=e.target.closest("[data-drag]");if(d)e.dataTransfer.setData("text/x-photo",d.dataset.drag)});
+document.addEventListener("dragover",e=>{const z=e.target.closest("[data-drop],#upbox");if(!z)return;e.preventDefault();z.classList.add(z.id=="upbox"?"on":"drop")});
+document.addEventListener("dragleave",e=>{const z=e.target.closest("[data-drop],#upbox");if(z&&!z.contains(e.relatedTarget))z.classList.remove("on","drop")});
+document.addEventListener("drop",async e=>{const z=e.target.closest("[data-drop],#upbox");if(!z||!P)return;e.preventDefault();z.classList.remove("on","drop");
+  const f=e.dataTransfer.files&&e.dataTransfer.files[0];const no=z.id=="upbox"?0:+z.dataset.drop;
+  if(f)return upload(f,no);const id=+e.dataTransfer.getData("text/x-photo");if(!id||!no)return;
+  const z0=(P.shot_refs||{})[KIND[no]]||{photos:[]};let ids=z0.photos.map(p=>p.id).filter(x=>x!=id);ids=[id,...ids].slice(0,3);
+  try{await setRefs(no,ids);toast(`${LBL[no]} now copies this photo as its main one`)}catch(x){toast(x.message)}});
+document.addEventListener("click",async e=>{if(!P)return;
+  const u=e.target.closest("[data-use]");if(u){const no=+u.dataset.use,id=+u.dataset.pid,z0=(P.shot_refs||{})[KIND[no]]||{photos:[]};let ids=z0.photos.map(p=>p.id);
+    ids=ids.includes(id)?ids.filter(x=>x!=id):[...ids,id];if(ids.length>3)return toast("Up to 3 photos per shot");try{await setRefs(no,ids)}catch(x){toast(x.message)}return}
+  const r=e.target.closest("[data-rm]");if(r){e.stopPropagation();if(!confirm("Remove this photo from this product? It won't be used again (you can restore it in Studio)."))return;
+    try{await api(`/api/products/${P.id}/photos/${r.dataset.rm}/remove`,{method:"POST"});await loadP()}catch(x){toast(x.message)}}},true);
+// slow image (file being restored from Drive): retry twice
+document.addEventListener("error",e=>{const i=e.target;if(i.tagName!="IMG"||!i.src)return;const n=+(i.dataset.retry||0);if(n>=2)return;i.dataset.retry=n+1;
+  setTimeout(()=>{const u=i.src.replace(/([?&])r=\d+/,"");i.src=u+(u.includes("?")?"&":"?")+"r="+Date.now()},2500*(n+1))},true);
 let lt=null;async function loadList(){clearTimeout(lt);const ac=new AbortController(),to=setTimeout(()=>ac.abort(),25000);
   try{const r=await api("/api/review",{signal:ac.signal});L=r.items;renderList();if(!CUR){const h=+location.hash.slice(1);const f=L.find(x=>x.id==h)||view().find(x=>!x.busy&&!x.by);if(f)open_(f.id)}}
   catch(e){$("#cnt").textContent=(L.length?"":"Server is busy or starting up - ")+"retrying in 5 s…";lt=setTimeout(loadList,5000)}finally{clearTimeout(to)}}
@@ -147,15 +185,15 @@ function renderP(){const m=$("#main");if(!P){m.innerHTML='<div class="empty">Pic
     <div class="acts"><button class="btn primary" type="button" id="save" ${made.length&&!busy?"":"disabled"} title="Lock every shot and save the product (S)">${allLocked?"Save":"Lock all & save"}</button>
     <button class="btn" type="button" id="next" title="Next product (N)">Next ▸</button>
     <a class="btn" href="/#p${P.id}">Open in Studio</a><button class="btn danger" type="button" id="rej">Reject</button></div></div>
-  <div class="shots">${P.shots.map(s=>s.image?`<article class="shot${s.status=="approved"?" locked":""}" aria-label="${LBL[s.no]}">
+  <div class="shots">${P.shots.map(s=>s.image?`<article data-drop="${s.no}" class="shot${s.status=="approved"?" locked":""}" aria-label="${LBL[s.no]}">
      <div class="img" data-zoom="${esc(s.image)}"><img src="${esc(TH(s.image,600))}" alt="${LBL[s.no]} of ${esc(P.name||P.code)}" loading="lazy">
        <div class="lab"><span class="chip">${LBL[s.no]}</span>${s.status=="approved"?'<span class="chip ok">Locked</span>':""}</div>
        ${busy&&(P.data.only_shots||[]).includes(s.no)?'<div class="busy">Regenerating…</div>':""}</div>
-     <div class="b"><div class="qc">${qcChips(s)}</div>
+     <div class="b"><div class="refs">Copies: ${refThumbs(s.no)}</div><div class="qc">${qcChips(s)}</div>
        <div class="acts"><button class="btn sm" type="button" data-lock="${s.no}" ${busy?"disabled":""}>${s.status=="approved"?"Unlock":"🔒 Lock"}</button>
        <button class="btn sm" type="button" data-diag="${s.no}" ${busy?"disabled":""} title="Find out why this shot is off before regenerating">🔍 Find the cause</button>
        <button class="btn sm" type="button" data-regen="${s.no}" ${busy||s.status=="approved"?"disabled":""}>↻ Regenerate</button></div>
-       ${card(s)}</div></article>`:`<div class="miss"><b>${LBL[s.no]}</b>not made yet${busy?"":`<button class="btn sm" type="button" data-regen="${s.no}">Generate</button>`}</div>`).join("")}</div>`;
+       ${card(s)}</div></article>`:`<div class="miss shot" data-drop="${s.no}"><b>${LBL[s.no]}</b>not made yet${busy?"":`<button class="btn sm" type="button" data-regen="${s.no}">Generate</button>`}</div>`).join("")}</div>${inputs()}`;
   claim()}
 function shotRefIds(no){const z=(P.shot_refs||{})[KIND[no]]||{photos:[]};if(z.photos.length)return z.photos.map(p=>p.id);const s=P.shots.find(x=>x.no==no)||{};return (s.sent_ids||[]).filter(Boolean)}
 function openDlg(no,useNote){dlgNo=no;const s=P.shots.find(x=>x.no==no)||{},d=(s.qc||{}).diagnosis;
