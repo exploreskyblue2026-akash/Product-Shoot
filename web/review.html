@@ -115,7 +115,9 @@ const CHK={shape_match:"Shape",colour_match:"Colour",label_text:"Logo & text",so
 const CAUSE={input_photo:["warn","Input photo"],brief:["warn","Instructions"],product_facts:["warn","Product research"],model:["info","Image model"],none:["ok","Looks fine"]};
 let L=[],F="",CUR=null,P=null,busyShot={},dlgNo=0,dlgIds=[];
 const $$=s=>[...document.querySelectorAll(s)];
-async function loadList(){try{const r=await api("/api/review");L=r.items;renderList()}catch(e){$("#cnt").textContent=e.message}}
+let lt=null;async function loadList(){clearTimeout(lt);const ac=new AbortController(),to=setTimeout(()=>ac.abort(),25000);
+  try{const r=await api("/api/review",{signal:ac.signal});L=r.items;renderList();if(!CUR){const h=+location.hash.slice(1);const f=L.find(x=>x.id==h)||view().find(x=>!x.busy&&!x.by);if(f)open_(f.id)}}
+  catch(e){$("#cnt").textContent=(L.length?"":"Server is busy or starting up - ")+"retrying in 5 s…";lt=setTimeout(loadList,5000)}finally{clearTimeout(to)}}
 function view(){const q=$("#q").value.trim().toLowerCase(),b=$("#brand").value;
   return L.filter(x=>(!q||(x.code+" "+(x.name||"")).toLowerCase().includes(q))&&(!b||x.brand==b)&&
     (!F||(F=="fails"&&x.fails)||(F=="busy"&&x.busy)||(F=="free"&&!x.by)))}
@@ -189,7 +191,7 @@ document.addEventListener("keydown",e=>{if(e.target.closest("input,textarea,sele
 ["#q","#brand"].forEach(s=>$(s).addEventListener("input",renderList));
 setInterval(()=>{if(document.hidden)return;loadList();if(P&&["queue","gen"].includes(P.stage))loadP()},10000);
 setInterval(()=>{if(!document.hidden)claim()},30000);
-loadList().then(()=>{const h=+location.hash.slice(1);const f=L.find(x=>x.id==h)||view().find(x=>!x.busy&&!x.by);if(f)open_(f.id)});
+loadList();
 </script>
 <script src="/zoom.js"></script>
 </body>

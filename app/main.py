@@ -277,9 +277,13 @@ def state(u=Depends(need("viewer"))):
             "budget": get_setting(s, "budget_month", 150),
             "sources": [{"id": x.id, "type": x.type, "name": x.name, "detail": x.detail, "watch": x.watch,
                          "status": x.status, "error": x.error, "count": counts.get(x.id, 0)} for x in srcs],
-            "queue": sorted([product_brief(p) for p in prods if p.stage in ("queue", "gen", "review", "error", "needs_photo")
-                             and (p.data or {}).get("v2")],
+            # products waiting for review (or regenerating from the Review tab) live on the Review page only
+            "queue": sorted([product_brief(p) for p in prods if p.stage in ("queue", "gen", "error", "needs_photo")
+                             and (p.data or {}).get("v2") and not (p.data or {}).get("from_review")],
                             key=lambda q: (q["priority"] if q["priority"] is not None else 10_000, q["id"])),
+            "review": [product_brief(p) for p in prods if (p.stage == "review" or (p.data or {}).get("from_review"))
+                       and p.stage in ("queue", "gen", "review", "error") and (p.data or {}).get("v2")],
+            "review_count": sum(1 for p in prods if p.stage == "review" and (p.data or {}).get("v2")),
             "pipeline_mode": mode, "v2": v2_summary(s),
             # Saved output = approved and not yet on Shopify; once pushed it lives on the Shopify page only
             "saved": [product_brief(p) for p in reversed(prods) if p.stage == "saved" and not p.shopify_id
@@ -665,8 +669,8 @@ def regenerate(pid: int, body: RegenIn, u=Depends(need("editor"))):
             for sh in p.shots:
                 if sh.no == 1 and sh.image_path and sh.status in ("pass", "unchecked", "fail"):
                     sh.status = "approved"
-        p.data = {**(p.data or {}), "run_now": True, "only_shots": [body.shot], "paused": False,
-                  **({"from_review": True} if body.from_review else {})}
+        p.data = {**{k: v for k, v in (p.data or {}).items() if k != "from_review"}, "run_now": True,
+                  "only_shots": [body.shot], "paused": False, **({"from_review": True} if body.from_review else {})}
         p.stage, p.error = "queue", ""
         log(s, u.email, f"Regenerate {p.code} shot {body.shot}" + (f": {body.note[:80]}" if body.note else ""))
         s.commit()

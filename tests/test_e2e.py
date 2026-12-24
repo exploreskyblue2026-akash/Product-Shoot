@@ -55,7 +55,7 @@ def test_full_flow():
         if not pipeline.tick():
             break
     st = c.get("/api/state").json()
-    done = {q["code"]: q["stage"] for q in st["queue"] + st["saved"]}
+    done = {q["code"]: q["stage"] for q in st["queue"] + st["review"] + st["saved"]}
     assert all(v in ("saved", "review") for v in done.values()), done
     saved = [q for q in st["saved"]]
     assert saved, "autopilot should save products whose QC passes"
@@ -70,7 +70,7 @@ def test_full_flow():
     sent = pipeline.SessionLocal().get(pipeline.Shot, 1).prompt
     assert sent.startswith("REFERENCE IMAGES") and "SLOT RULES:" in sent and "STUDIO LOOK" in sent
     assert "[1 STUDIO STANDARD" not in sent and "same angle as the main real photo" not in sent
-    assert st["pipeline_mode"] == "v2" and all(q["v2"] for q in st["queue"] + st["saved"])   # uploads take the one path too
+    assert st["pipeline_mode"] == "v2" and all(q["v2"] for q in st["queue"] + st["review"] + st["saved"])   # uploads take the one path too
 
     # regenerate one shot with a note, then approve
     pid = saved[0]["id"]
@@ -126,7 +126,7 @@ def test_review_when_qc_fails():
         while pipeline.tick():
             pass
         st = c.get("/api/state").json()
-        item = next(q for q in st["queue"] if q["code"] == "NEW-CODE-1")
+        item = next(q for q in st["queue"] + st["review"] if q["code"] == "NEW-CODE-1")
         assert item["stage"] == "review"
         prod = c.get(f"/api/products/{item['id']}").json()
         assert prod["shots"][2]["status"] == "fail" and prod["shots"][2]["attempts"] == 2   # capped at 2 tries per shot
@@ -142,7 +142,7 @@ def test_cost_controls():
                                        "max_cost_product": 0.30, "daily_budget": 100, "cost_mode": "economy"})
     p = SAMPLES / "PEB-OIL-SEL10_front.jpg"
     c.post("/api/sources/upload", files=[("files", ("COST-TEST-1_front.jpg", p.read_bytes(), "image/jpeg"))])
-    pid = next(q["id"] for q in c.get("/api/state").json()["queue"] if q["code"] == "COST-TEST-1")
+    pid = next(q["id"]  for q in (lambda j: j["queue"] + j["review"])(c.get("/api/state").json()) if q["code"] == "COST-TEST-1")
     c.post(f"/api/products/{pid}/run")
     pipeline.tick()
     prod = c.get(f"/api/products/{pid}").json()
@@ -175,7 +175,7 @@ def test_vision_and_qc_failure_do_not_block():
         c.put("/api/admin/settings", json={"default_shots": [1], "max_cost_product": 5, "daily_budget": 100})
         p = SAMPLES / "FUJ-MINI-EVO_front.jpg"
         c.post("/api/sources/upload", files=[("files", ("VIS-FAIL-1_front.jpg", p.read_bytes(), "image/jpeg"))])
-        pid = next(q["id"] for q in c.get("/api/state").json()["queue"] if q["code"] == "VIS-FAIL-1")
+        pid = next(q["id"]  for q in (lambda j: j["queue"] + j["review"])(c.get("/api/state").json()) if q["code"] == "VIS-FAIL-1")
         c.post(f"/api/products/{pid}/run")
         pipeline.tick()
         prod = c.get(f"/api/products/{pid}").json()
@@ -292,11 +292,11 @@ def test_shoot_sheet_queue_order_and_requested_shots():
     assert r["total"] == 4 and r["missing"] == 1, r                            # no cut-out needed: a photo is enough
     st = c.get("/api/state").json()
     assert st["pipeline_mode"] == "v2"
-    sheet = [q["code"] for q in st["queue"] if q["code"] in ("TRV20/BK", "TRV20/GY", "PIP25/BL", "NOT-A-CODE")]
+    sheet = [q["code"] for q in st["queue"] + st["review"] if q["code"] in ("TRV20/BK", "TRV20/GY", "PIP25/BL", "NOT-A-CODE")]
     assert sheet[:2] == ["TRV20/BK", "TRV20/GY"] and len(sheet) == 4, sheet    # sheet priority order
     # editable queue: move GY to top, then pause it
-    gy = next(q["id"] for q in st["queue"] if q["code"] == "TRV20/GY")
-    bk = next(q["id"] for q in st["queue"] if q["code"] == "TRV20/BK")
+    gy = next(q["id"] for q in st["queue"] + st["review"] if q["code"] == "TRV20/GY")
+    bk = next(q["id"] for q in st["queue"] + st["review"] if q["code"] == "TRV20/BK")
     c.post(f"/api/products/{gy}/move", json={"to": "top"})
     assert c.get("/api/state").json()["queue"][0]["code"] == "TRV20/GY"
     c.post(f"/api/products/{bk}/move", json={"to": "top"})
@@ -347,7 +347,7 @@ def test_v2_queue_codes_and_clear_stuck():
     st = c.get("/api/state").json()
     codes = {q["code"] for q in st["queue"]}
     assert "BCO64/GY" in codes and "BG044/DB" not in codes and "QC-NOPE" not in codes, codes
-    gy_id = next(q["id"] for q in st["queue"] if q["code"] == "BCO64/GY")
+    gy_id = next(q["id"] for q in st["queue"] + st["review"] if q["code"] == "BCO64/GY")
     assert st["queue"][0]["id"] == gy_id                         # typed code floats to the top
     # now bulk-load the whole sheet so the error/needs_photo rows exist, then clear just those
     c.post("/api/v2/load-shoot")
@@ -472,7 +472,7 @@ def test_v2_auto_queue_picks_up_newly_ready_codes_without_a_click():
     wait_job(c)
     with SessionLocal() as s:
         assert v2.auto_sync_queue(s) == 0
-    assert "CBO30/DG" not in {q["code"] for q in c.get("/api/state").json()["queue"]}
+    assert "CBO30/DG" not in {q["code"]  for q in (lambda j: j["queue"] + j["review"])(c.get("/api/state").json())}
     # drop a photo for just one of them - the next tick should queue only that one, automatically
     c.post("/api/library/upload", files=[("files", ("CBO30-DG front.jpg", photo((40, 120, 40)), "image/jpeg"))])
     wait_job(c)
@@ -506,7 +506,7 @@ def test_saved_hero_only_can_make_more():
     c.put("/api/admin/settings", json={"default_shots": [1], "max_cost_product": 5, "daily_budget": 100, "hero_gate": False})
     p = SAMPLES / "CAM-AOC-12_front.png"
     c.post("/api/sources/upload", files=[("files", ("MORE-TEST-1_front.png", p.read_bytes(), "image/png"))])
-    pid = next(q["id"] for q in c.get("/api/state").json()["queue"] if q["code"] == "MORE-TEST-1")
+    pid = next(q["id"]  for q in (lambda j: j["queue"] + j["review"])(c.get("/api/state").json()) if q["code"] == "MORE-TEST-1")
     c.post(f"/api/products/{pid}/run"); pipeline.tick()
     c.post(f"/api/products/{pid}/approve", json={"save_now": True})
     assert c.get(f"/api/products/{pid}").json()["stage"] == "saved"
@@ -575,7 +575,7 @@ def test_shoot_sheet_with_original_photos():
         c.post("/api/autopilot", json={"autopilot": False})
     c.post("/api/autopilot", json={"pipeline_mode": "v2"})
     st = c.get("/api/state").json()
-    allp = {q["code"]: q for q in st["queue"] + st["saved"]}
+    allp = {q["code"]: q for q in st["queue"] + st["review"] + st["saved"]}
     ye = c.get(f"/api/products/{allp['PEN20/YE']['id']}").json()
     rd = c.get(f"/api/products/{allp['PEN20/RD']['id']}").json()
     assert [s["no"] for s in ye["shots"] if s["image"]] == [1, 2]                  # only the listed shots
@@ -598,7 +598,7 @@ def test_lost_unmirrored_photo_lands_as_needs_photo_not_a_crash():
     c = client()
     c.put("/api/admin/settings", json={"default_shots": [1], "max_cost_product": 5, "daily_budget": 100})
     c.post("/api/sources/upload", files=[("files", ("LOST-1_front.jpg", (SAMPLES / "WAT-HEM-SSGT_front.png").read_bytes(), "image/jpeg"))])
-    pid = next(q["id"] for q in c.get("/api/state").json()["queue"] if q["code"] == "LOST-1")
+    pid = next(q["id"]  for q in (lambda j: j["queue"] + j["review"])(c.get("/api/state").json()) if q["code"] == "LOST-1")
     with SessionLocal() as s:
         img = s.scalar(select(LibImage).where(LibImage.key == "LOST1"))
         assert img and not img.drive_id                        # never mirrored
@@ -1774,7 +1774,7 @@ def test_refresh_queue_drops_already_generated_duplicates():
         s.commit()
     r = c.post("/api/v2/refresh-queue").json()
     assert r["removed"] == ["DUP-1"], r
-    codes = [q["code"] for q in c.get("/api/state").json()["queue"]]
+    codes = [q["code"]  for q in (lambda j: j["queue"] + j["review"])(c.get("/api/state").json())]
     assert "DUP-1" not in codes and "KEEP-1" in codes
 
 
@@ -1864,7 +1864,7 @@ def test_own_photo_and_extra_images():
     files = [("files", (p.name, p.read_bytes(), "image/jpeg")) for p in sorted(SAMPLES.iterdir())]
     c.post("/api/sources/upload", files=files, data={"brand": "detect"})
     st = c.get("/api/state").json()
-    q = next(x for x in st["queue"] + st["saved"] if x["code"] == "CAM-AOC-12")
+    q = next(x for x in st["queue"] + st["review"] + st["saved"] if x["code"] == "CAM-AOC-12")
     sample = sorted(SAMPLES.iterdir())[0].read_bytes()
     r = c.post(f"/api/products/{q['id']}/photo", files={"file": ("mine.jpg", sample, "image/jpeg")})
     assert r.status_code == 200, r.text
@@ -1921,7 +1921,7 @@ def test_copy_rewrite_researches_on_the_spot():
     files = [("files", (p.name, p.read_bytes(), "image/jpeg")) for p in sorted(SAMPLES.iterdir())]
     c.post("/api/sources/upload", files=files, data={"brand": "detect"})
     st = c.get("/api/state").json()
-    q = next(x for x in st["queue"] + st["saved"] if x["code"] == "PEB-OIL-SEL10")
+    q = next(x for x in st["queue"] + st["review"] + st["saved"] if x["code"] == "PEB-OIL-SEL10")
     with pipeline.SessionLocal() as s:              # cut it off from the Library, like a recovered product
         p = s.get(pipeline.Product, q["id"])
         p.data = {**(p.data or {}), "lib_key": "NOSUCHKEY"}
@@ -1945,7 +1945,7 @@ def test_colour_variant_reuses_shots_and_recolours_hero():
             break
     c.post("/api/autopilot", json={"autopilot": False})
     st = c.get("/api/state").json()
-    allp = {q["code"]: q for q in st["queue"] + st["saved"]}
+    allp = {q["code"]: q for q in st["queue"] + st["review"] + st["saved"]}
     base, var = allp["CAM-AOC-12"], allp["FUJ-MINI-EVO"]
     r = c.post(f"/api/products/{var['id']}/variant-of", json={"base": "CAM-AOC-12"})
     assert r.status_code == 200 and r.json()["shared"] == [2, 3, 4], r.text

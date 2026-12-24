@@ -164,7 +164,7 @@ body{margin:0}[hidden]{display:none!important}
       <div class="auto-stats" aria-live="polite">
         <div><b id="s-queue">0</b><span>In queue</span></div>
         <div><b id="s-saved">0</b><span>Saved</span></div>
-        <div><b id="s-rev">0</b><span>To review</span></div>
+        <a href="/review" style="color:inherit;text-decoration:none" title="Open the Review tab"><b id="s-rev">0</b><span>To review ›</span></a>
       </div>
       <div class="auto-opts">
         <label><input type="checkbox" id="o-approve" checked>Auto-approve when QC passes</label>
@@ -218,7 +218,7 @@ body{margin:0}[hidden]{display:none!important}
       <div class="sec-h"><h2 id="q-h"><span class="step-n">2</span>Queue</h2><span class="hint">by product code</span></div>
       <button class="btn sm" type="button" id="q-refresh" style="width:100%;margin-bottom:6px" title="Remove already-generated codes and reload the queue">↻ Refresh queue</button>
       <button class="btn sm" type="button" id="q-clear-stuck" style="width:100%;margin-bottom:6px" title="Remove rows stuck as 'No photo' or 'Error' from the queue">Clear stuck (no photo / error) rows</button>
-      <div style="display:flex;gap:6px;margin-bottom:6px"><label class="sr-only" for="qf-stage">Show</label><select id="qf-stage" style="flex:1"><option value="">All</option><option value="recent">Recently updated</option><option value="review">In review</option><option value="error">Error</option><option value="wait">Waiting / generating</option><option value="needs_photo">No photo</option></select><label class="sr-only" for="qf-brand">Brand</label><select id="qf-brand" style="flex:1"><option value="">All brands</option></select></div>
+      <div style="display:flex;gap:6px;margin-bottom:6px"><label class="sr-only" for="qf-stage">Show</label><select id="qf-stage" style="flex:1"><option value="">All</option><option value="recent">Recently updated</option><option value="error">Error</option><option value="wait">Waiting / generating</option><option value="needs_photo">No photo</option></select><label class="sr-only" for="qf-brand">Brand</label><select id="qf-brand" style="flex:1"><option value="">All brands</option></select></div>
       <div class="list scroll" id="queue"></div>
     </section>
 
@@ -294,7 +294,7 @@ function renderLeft(){
   if(v2&&S.v2){const m=S.v2;$("#v2-sum").textContent=m.shoot?(m.cutouts?`${m.shoot} codes in the shoot sheet · ${m.in_master} found in master · ${m.ready} with a ready cut-out · ${m.scenes} scenes in the pool (${m.strategy})`:`${m.shoot} codes in the shoot sheet · ${m.in_master} found in master · ${m.ready} with photos in the Library`):"No shoot sheet yet. Add it on the Library page."}
   const a=S.autopilot;$("#ap").setAttribute("aria-checked",!!a.autopilot);$("#ap-label").textContent=a.autopilot?"On · working through the queue":"Off · start the queue";
   $("#o-approve").checked=!!a.auto_approve;$("#o-shopify").checked=!!a.publish_shopify;$("#o-retry").checked=(a.retries||0)>0;
-  $("#s-queue").textContent=S.queue.filter(q=>q.stage=="queue"||q.stage=="gen").length;$("#s-saved").textContent=S.saved.length;$("#s-rev").textContent=S.queue.filter(q=>q.stage=="review"||q.stage=="error").length;
+  $("#s-queue").textContent=S.queue.filter(q=>q.stage=="queue"||q.stage=="gen").length;$("#s-saved").textContent=S.saved.length;$("#s-rev").textContent=S.review_count||0;
   $("#spend").textContent="₹"+Math.round(S.spend_today*(S.usd_inr||88))+" / ₹"+Math.round(S.daily_budget*(S.usd_inr||88))+" today";
   $("#repo-n").textContent=S.sources.length;
   $("#repos").innerHTML=S.sources.map(r=>`<div class="li"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${IC[r.type]||IC.url}</svg></span><span style="min-width:0"><b>${esc(r.name)}</b><small title="${esc(r.error||r.detail)}">${esc(r.status=="error"?"Error: "+r.error:r.status=="new"?"Scanning…":r.detail)}</small></span><span class="chip ${r.status=="error"?"bad":r.watch?"info":"mute"}">${r.count}${r.watch?" · watching":""}</span></div>`).join("")||'<div class="empty">No inputs yet</div>';
