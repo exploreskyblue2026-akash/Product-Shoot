@@ -73,6 +73,13 @@ class MockProvider:
         bg.save(out, "JPEG", quality=88)
         return out.getvalue()
 
+    def diagnose_shot(self, gen, photos, shot):
+        ids = [pid for pid, _, _ in photos]
+        return {"ok": False, "problems": ["Mock: label text looks altered"], "cause": "input_photo",
+                "why": "Mock: the photo sent shows the packaging, not the product.",
+                "todo": ["Send a clear photo of the product itself", "Add a note to keep the logo exact"],
+                "better_photo_ids": ids[-1:], "note": "Keep the logo and printed text exactly as in the real photo."}
+
     def qc(self, raw: bytes, gen: bytes, shot: dict, rules: dict) -> dict:
         rnd = random.Random(len(gen) + shot["no"])
         checks = {k: True for k in QC_CHECKS}

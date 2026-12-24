@@ -379,6 +379,36 @@ class GeminiProvider:
         r = self._vision(parts + [prompt + "\nReply with JSON only."], temperature=0)
         return _json(r.text)
 
+    def diagnose_shot(self, gen: bytes, photos: list, shot: dict) -> dict:
+        """Review tab: WHY a generated shot is wrong and what to change before regenerating it.
+        photos = [(photo_id, bytes, 'sent'|'other')] - the input photos (the ones sent first)."""
+        lines = [f"Image {i + 2}: input photo id {pid} ({'SENT to the image model' if tag == 'sent' else 'available, not sent'})"
+                 for i, (pid, _, tag) in enumerate(photos)]
+        prompt = (
+            "You review AI product photos for an e-commerce studio. Image 1 is the GENERATED " + shot["kind"] +
+            " shot. The other images are the real product's input photos:\n" + "\n".join(lines) +
+            "\nAutomatic QC said: " + (shot.get("qc_text") or "no QC result") +
+            ("\nKnown product facts: " + shot["facts"] if shot.get("facts") else "") +
+            ("\nWhat the shot was asked to show (start of its brief): " + shot["brief"][:1500] if shot.get("brief") else "") +
+            "\nFind the ROOT CAUSE of what is wrong in image 1. Common causes: input_photo (the photo sent is unclear, "
+            "the wrong product or variant, packaging instead of the product, a bad angle, too small), brief (the instructions "
+            "asked for something wrong or unclear), product_facts (the research got size, colour, text or parts wrong), "
+            "model (the image model ignored correct instructions), none (the shot is actually fine). "
+            "Return ONLY JSON: {\"ok\":bool,\"problems\":[\"short, specific\"],\"cause\":\"input_photo|brief|product_facts|model|none\","
+            "\"why\":\"one or two sentences\",\"todo\":[\"concrete steps for the reviewer BEFORE regenerating, max 4\"],"
+            "\"better_photo_ids\":[ids of the input photos that should be sent for this shot, best first, or [] to keep],"
+            "\"note\":\"a short change request (max 40 words) to give the image model, or '' if no change is needed\"}")
+        parts = [types.Part.from_bytes(data=gen, mime_type=_mime(gen))]
+        for _, b, _t in photos[:6]:
+            parts.append(types.Part.from_bytes(data=b, mime_type=_mime(b)))
+        r = self._vision(parts + [prompt + "\nReply with JSON only."], temperature=0)
+        d = _json(r.text)
+        return {"ok": bool(d.get("ok")), "problems": [str(x) for x in (d.get("problems") or [])][:6],
+                "cause": str(d.get("cause") or "model"), "why": str(d.get("why") or ""),
+                "todo": [str(x) for x in (d.get("todo") or [])][:4],
+                "better_photo_ids": [int(x) for x in (d.get("better_photo_ids") or []) if str(x).isdigit()][:3],
+                "note": str(d.get("note") or "")[:400]}
+
     def qc(self, raw: bytes, gen: bytes, shot: dict, rules: dict) -> dict:
         prompt = (
             "You are a strict QC reviewer for e-commerce product photos. Image 1 is the real product, image 2 is the generated "

@@ -631,12 +631,27 @@ def _heal_needs_photo(s: Session) -> None:
         s.commit()
 
 
-def next_job(s: Session) -> int | None:
+def _in_lane(p: Product, lane: str, split: bool) -> bool:
+    """Review lane (Admin switch, off by default): Review-tab regenerations get their own worker so they never hold up
+    new products. Switched off, the one main worker does everything exactly as before."""
+    if not split:
+        return lane == "main"
+    rev = bool((p.data or {}).get("from_review"))
+    return rev if lane == "review" else not rev
+
+
+def next_job(s: Session, lane: str = "main") -> int | None:
     if STOP.is_set():
         return None
     """Manual 'run now' jobs first; otherwise the oldest queued product while autopilot is on."""
-    _heal_needs_photo(s)
+    split = bool(get_setting(s, "review_lane", False))
+    if lane == "review" and not split:
+        return None
+    if lane == "main":
+        _heal_needs_photo(s)
     for p in s.scalars(select(Product).where(Product.stage.in_(["queue", "gen"])).order_by(Product.id)):
+        if not _in_lane(p, lane, split):
+            continue
         if (p.data or {}).get("run_now"):
             if day_spend(s) >= float(get_setting(s, "daily_budget", 3.0)):
                 p.data, p.stage = {k: v for k, v in p.data.items() if k not in ("run_now", "only_shots")}, "error"
@@ -644,8 +659,8 @@ def next_job(s: Session) -> int | None:
                 s.commit()
                 return None
             return p.id
-    if not get_setting(s, "autopilot", False):
-        return None
+    if lane == "review" or not get_setting(s, "autopilot", False):
+        return None                                     # the review lane only runs what a reviewer asked for
     over_day = day_spend(s) >= float(get_setting(s, "daily_budget", 3.0))
     if over_day or (get_setting(s, "budget_action", "pause") == "pause" and month_spend(s) >= float(get_setting(s, "budget_month", 150))):
         from .db import set_setting
@@ -654,17 +669,29 @@ def next_job(s: Session) -> int | None:
         s.commit()
         return None
     cands = [p for p in s.scalars(select(Product).where(Product.stage.in_(["gen", "queue"])))
-             if (p.data or {}).get("v2") and not (p.data or {}).get("paused")]
+             if (p.data or {}).get("v2") and not (p.data or {}).get("paused") and _in_lane(p, "main", split)]
     cands.sort(key=lambda p: (p.stage != "gen", (p.data or {}).get("priority", 10_000), p.id))   # resume first, then priority
     return cands[0].id if cands else None
 
 
-def tick() -> bool:
+_review_lock = threading.Lock()
+
+
+def tick(lane: str = "main") -> bool:
     """One worker step. Returns True when it did work."""
-    if not _lock.acquire(blocking=False):
+    lk = _lock if lane == "main" else _review_lock
+    if not lk.acquire(blocking=False):
         return False
     try:
         with SessionLocal() as s:
+            if lane == "review":
+                pid = next_job(s, "review")
+                only = (s.get(Product, pid).data or {}).get("only_shots") if pid else None
+                s.close()
+                if not pid:
+                    return False
+                print(f"[review lane] {pid}")
+                return _run(pid, only)
             rescan_watched(s)
             from . import v2, libqueue
             v2.auto_sync_queue(s)
@@ -687,6 +714,13 @@ def tick() -> bool:
                 only = (s.get(Product, pid).data or {}).get("only_shots")
         if not pid:
             return False
+        return _run(pid, only)
+    finally:
+        lk.release()
+
+
+def _run(pid: int, only) -> bool:
+    if True:
         try:
             process(pid, only)
         except Exception as e:
@@ -714,14 +748,12 @@ def tick() -> bool:
                 log(s, "system", f"{p.code} stopped: {p.error[:160]}")
                 s.commit()
         return True
-    finally:
-        _lock.release()
 
 
-def run_forever():
+def run_forever(lane: str = "main"):
     while True:
         try:
-            worked = tick()
+            worked = tick(lane)
         except Exception:
             traceback.print_exc()
             worked = False
@@ -738,3 +770,4 @@ def run_forever():
 
 def start_background():
     threading.Thread(target=run_forever, daemon=True, name="autopilot").start()
+    threading.Thread(target=run_forever, args=("review",), daemon=True, name="review-lane").start()   # idle unless switched on

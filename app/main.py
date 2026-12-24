@@ -476,6 +476,115 @@ def run_now(pid: int, u=Depends(need("editor"))):
     return {"ok": True}
 
 
+# ---------------------------------------------------------------- Review tab
+CLAIM_SECONDS = 120
+
+
+def _claim_of(p, me: str = ""):
+    c = (p.data or {}).get("review_by") or {}
+    try:
+        fresh = c and (datetime.utcnow() - datetime.fromisoformat(c.get("at", ""))).total_seconds() < CLAIM_SECONDS
+    except ValueError:
+        fresh = False
+    return c.get("email") if fresh and c.get("email") != me else None
+
+
+@app.get("/api/review")
+def review_list(u=Depends(need("viewer"))):
+    """Products waiting for review (and the ones regenerating from the Review tab), oldest first."""
+    with SessionLocal() as s:
+        prods = [p for p in s.scalars(select(Product).where(Product.stage.in_(["review", "queue", "gen", "error"]))
+                                     .options(selectinload(Product.shots)).order_by(Product.id))
+                 if p.stage == "review" or (p.data or {}).get("from_review")]
+        out = []
+        for p in prods:
+            shots = sorted((sh for sh in p.shots if sh.image_path), key=lambda x: x.no)
+            fails = sum(1 for sh in shots if sh.status == "fail")
+            out.append({"id": p.id, "code": p.code, "name": p.name, "stage": p.stage,
+                        "brand": (p.data or {}).get("brand_label") or p.brand_id,
+                        "thumb": img_url(shots[0].image_path) if shots else "",
+                        "made": [sh.no for sh in shots], "locked": [sh.no for sh in shots if sh.status == "approved"],
+                        "fails": fails, "busy": p.stage in ("queue", "gen"), "error": p.error if p.stage == "error" else "",
+                        "by": _claim_of(p, u.email), "updated": p.updated.isoformat() if p.updated else ""})
+        return {"items": out, "lane": bool(get_setting(s, "review_lane", False))}
+
+
+@app.post("/api/products/{pid}/claim")
+def review_claim(pid: int, u=Depends(need("editor"))):
+    """'Being reviewed by …': refreshed every 30 s while a person has the product open; expires after 2 minutes."""
+    with SessionLocal() as s:
+        p = _get(s, pid)
+        other = _claim_of(p, u.email)
+        if not other:
+            p.data = {**(p.data or {}), "review_by": {"email": u.email, "at": datetime.utcnow().isoformat()}}
+            s.commit()
+        return {"ok": True, "by": other}
+
+
+@app.post("/api/products/{pid}/shots/{no}/lock")
+def review_lock(pid: int, no: int, u=Depends(need("editor"))):
+    """Lock (approve) one shot, or unlock it again."""
+    with SessionLocal() as s:
+        p = _get(s, pid)
+        sh = next((x for x in p.shots if x.no == no and x.image_path), None)
+        if sh is None:
+            raise HTTPException(400, "That shot has no image yet")
+        if sh.status == "approved":
+            sh.status = "pass" if all(((sh.qc or {}).get("checks") or {"x": True}).values()) else "fail"
+        else:
+            sh.status = "approved"
+        log(s, u.email, f"{'Locked' if sh.status == 'approved' else 'Unlocked'} {p.code} shot {no}")
+        s.commit()
+        return {"ok": True, "status": sh.status}
+
+
+@app.post("/api/products/{pid}/shots/{no}/diagnose")
+def review_diagnose(pid: int, no: int, u=Depends(need("editor"))):
+    """Find the root cause of a weak shot before regenerating it: one vision check of the shot against the input photos,
+    the QC result and the brief. The answer is kept on the shot (the 'flashcard')."""
+    from . import planner
+    from .providers import get_provider
+    with SessionLocal() as s:
+        p = _get(s, pid)
+        sh = next((x for x in p.shots if x.no == no and x.image_path), None)
+        if sh is None:
+            raise HTTPException(400, "That shot has no image yet")
+        key = (p.data or {}).get("lib_key") or ""
+        sent = list((((sh.qc or {}).get("sent") or {}).get("photos") or []))
+        imgs = list(s.scalars(select(library.LibImage).where(library.LibImage.key == key, library.LibImage.dup_of.is_(None),
+                                                             library.LibImage.cut_status != "skip"))) if key else []
+        by_path = {i.path: i for i in imgs}
+        order = [by_path[r] for r in sent if r in by_path] + [i for i in imgs if i.path not in sent]
+        photos = []
+        for i in order[:6]:
+            try:
+                photos.append((i.id, storage.read(i.path), "sent" if i.path in sent else "other"))
+            except Exception:
+                continue
+        qc = sh.qc or {}
+        fails = [f"{k}: {(qc.get('reasons') or {}).get(k, 'failed')}" for k, v in (qc.get("checks") or {}).items() if not v]
+        lp = s.scalar(select(LibProduct).where(LibProduct.key == key)) if key else None
+        plan = (((lp.data or {}).get("plan") or {}).get("json") or {}) if lp else {}
+        info = {"kind": sh.kind, "qc_text": "; ".join(fails) if fails else "all checks passed",
+                "facts": planner.qc_facts(plan) if plan else "", "brief": sh.prompt or ""}
+        gen = storage.read(sh.image_path)
+        s.commit()
+    prov = get_provider()
+    try:
+        d = prov.diagnose_shot(gen, photos, info)
+    except Exception as e:
+        raise HTTPException(502, f"Couldn't analyse this shot: {str(e)[:200]}")
+    with SessionLocal() as s:
+        p = _get(s, pid)
+        sh = next((x for x in p.shots if x.no == no), None)
+        d["at"] = datetime.utcnow().isoformat()
+        sh.qc = {**(sh.qc or {}), "diagnosis": d}
+        pipeline._charge(s, p, "qc", config.model_name(config.MODEL_VISION), config.COST_VISION, sh)
+        log(s, u.email, f"Root-cause check on {p.code} shot {no}: {d.get('cause')}")
+        s.commit()
+    return d
+
+
 class ApproveIn(BaseModel):
     save_now: bool = False
     make: list[int] | None = None       # shots the button says it will make (from the screen)
@@ -537,6 +646,7 @@ def remove(pid: int, u=Depends(need("editor"))):
 class RegenIn(BaseModel):
     shot: int
     note: str = ""
+    from_review: bool = False         # Review tab: the product stays in the Review list while it regenerates
 
 
 @app.post("/api/products/{pid}/regenerate")
@@ -555,7 +665,8 @@ def regenerate(pid: int, body: RegenIn, u=Depends(need("editor"))):
             for sh in p.shots:
                 if sh.no == 1 and sh.image_path and sh.status in ("pass", "unchecked", "fail"):
                     sh.status = "approved"
-        p.data = {**(p.data or {}), "run_now": True, "only_shots": [body.shot], "paused": False}
+        p.data = {**(p.data or {}), "run_now": True, "only_shots": [body.shot], "paused": False,
+                  **({"from_review": True} if body.from_review else {})}
         p.stage, p.error = "queue", ""
         log(s, u.email, f"Regenerate {p.code} shot {body.shot}" + (f": {body.note[:80]}" if body.note else ""))
         s.commit()
@@ -707,7 +818,7 @@ SETTING_KEYS = ["library_autoscan", "library_focus", "library_drive_copy", "auto
                 "max_cost_product", "daily_budget", "hero_gate", "qc_mode", "usd_inr",
                 "model_hero", "model_detail", "model_use_case", "model_lifestyle", "escalate_model",
                 "plan_review", "model_planner", "model_vision", "hero_real_pixels", "reuse_inputs", "max_attempts_shot", "reuse_min_px", "model_edit", "static_rules", "house_look", "hero_review",
-                "use_openrouter", "use_shopify", "use_drive", "use_websites", "auto_prepare", "auto_send_studio", "store_first", "auto_photo_split"]
+                "use_openrouter", "use_shopify", "use_drive", "use_websites", "auto_prepare", "auto_send_studio", "store_first", "auto_photo_split", "review_lane"]
 
 
 @app.get("/api/admin/settings")
@@ -720,6 +831,7 @@ def get_settings(u=Depends(need("admin"))):
         out["house_look"] = house_look(s)
         out["plan_review"] = get_setting(s, "plan_review", "never")
         out["auto_photo_split"] = get_setting(s, "auto_photo_split", True)
+        out["review_lane"] = bool(get_setting(s, "review_lane", False))
         for k, d in (("use_openrouter", False), ("use_shopify", True), ("use_drive", True), ("use_websites", True)):
             out[k] = get_setting(s, k, d)
         return out
@@ -1892,6 +2004,11 @@ def memory_put(key: str, body: MemoryIn, u=Depends(need("editor"))):
 
 # ---------------------------------------------------------------- Shopify queue
 _shop_job = {"running": False, "msg": "", "error": ""}
+
+
+@app.get("/review")
+def review_page(u=Depends(need("viewer"))):
+    return FileResponse(config.WEB_DIR / "review.html")
 
 
 @app.get("/shopify")

@@ -1957,3 +1957,50 @@ def test_colour_variant_reuses_shots_and_recolours_hero():
     with pipeline.SessionLocal() as s:
         sent = next(x for x in s.get(pipeline.Product, var["id"]).shots if x.no == 1).prompt
     assert sent.startswith("COLOUR VARIANT - RECOLOUR ONLY")
+
+
+def test_review_tab_list_claim_diagnose_lock_regen_and_lane():
+    """Review tab: list, 'being reviewed by', root-cause card, lock per shot, regenerate from review, lock all & save.
+    The separate review lane stays idle unless the review_lane switch is on."""
+    from app.providers import mock
+    orig = mock.MockProvider.qc
+    mock.MockProvider.qc = lambda self, raw, gen, shot, rules: (
+        {"checks": {**{k: True for k in mock.QC_CHECKS}, "label_text": shot["no"] != 3}, "reasons": {"label_text": "logo wrong"}})
+    try:
+        c = client()
+        assert c.get("/review").status_code == 200
+        p = (SAMPLES / "CAM-AOC-12_front.png")
+        c.post("/api/sources/upload", files=[("files", ("REV-CODE-1_front.png", p.read_bytes(), "image/png"))])
+        c.post("/api/autopilot", json={"autopilot": True})
+        while pipeline.tick():
+            pass
+    finally:
+        mock.MockProvider.qc = orig
+    r = c.get("/api/review").json()
+    item = next(x for x in r["items"] if x["code"] == "REV-CODE-1")
+    assert item["fails"] == 1 and item["made"] == [1, 2, 3, 4] and r["lane"] is False
+    pid = item["id"]
+    assert c.post(f"/api/products/{pid}/claim").json()["by"] is None
+    d = c.post(f"/api/products/{pid}/shots/3/diagnose").json()
+    assert d["cause"] and d["todo"]
+    shot3 = c.get(f"/api/products/{pid}").json()["shots"][2]
+    assert shot3["qc"]["diagnosis"]["cause"] == d["cause"]
+    assert c.post(f"/api/products/{pid}/shots/1/lock").json()["status"] == "approved"
+    # regenerate from the Review tab: stays in the list while it runs; review lane idle while the switch is off
+    c.post("/api/autopilot", json={"autopilot": False})
+    assert c.post(f"/api/products/{pid}/regenerate", json={"shot": 3, "note": "logo as in the photo", "from_review": True}).json()["ok"]
+    assert next(x for x in c.get("/api/review").json()["items"] if x["id"] == pid)["busy"]
+    with pipeline.SessionLocal() as s:
+        assert pipeline.next_job(s, lane="review") is None
+    c.put("/api/admin/settings", json={"review_lane": True})
+    with pipeline.SessionLocal() as s:
+        assert pipeline.next_job(s, lane="review") is not None and pipeline.next_job(s, lane="main") != pid
+    assert pipeline.tick(lane="review")
+    c.put("/api/admin/settings", json={"review_lane": False})
+    p = c.get(f"/api/products/{pid}").json()
+    assert p["stage"] == "review" and p["shots"][0]["status"] == "approved"
+    for s in p["shots"]:
+        if s["status"] != "approved":
+            c.post(f"/api/products/{pid}/shots/{s['no']}/lock")
+    assert c.post(f"/api/products/{pid}/approve", json={"save_now": True}).json()["ok"]
+    assert all(x["id"] != pid for x in c.get("/api/review").json()["items"])
