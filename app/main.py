@@ -228,8 +228,9 @@ def img_url(rel: str) -> str:
     """?v=<file time>: a regenerated image saved under the same name gets a new URL, so the browser shows it fresh"""
     if not rel:
         return ""
-    try:
-        v = int(storage.path(rel).stat().st_mtime)
+    try:     # never restore from Drive here: a list of 200 products used to download every missing file inside one request
+        p = config.STORAGE_DIR / rel
+        v = int(p.stat().st_mtime) if p.exists() else 0
     except Exception:
         v = 0
     return f"/files/{rel}?v={v}"
