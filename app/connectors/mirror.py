@@ -91,11 +91,47 @@ def _worker():
             print(f"[mirror] upload failed for {rel}: {str(e)[:160]}")
 
 
+import threading as _th
+
+_RESTORE_SLOTS = _th.BoundedSemaphore(3)      # at most 3 downloads from Drive at once (a page of 200 thumbnails after a
+_path_locks: dict = {}                        # restart used to start 200 at once and starve the database pool)
+_locks_guard = _th.Lock()
+_missing: dict = {}                           # rel -> time it was found missing on Drive too (don't ask again for 10 min)
+
+
 def restore(rel: str) -> bool:
-    """Bring a file back from Drive if the local copy is gone. Returns True when the file exists afterwards."""
+    """Bring a file back from Drive if the local copy is gone. Returns True when the file exists afterwards.
+    The same file is only downloaded once even if many requests ask for it at the same moment."""
+    import time
     p = STORAGE_DIR / rel
     if p.exists():
         return True
+    if time.time() - _missing.get(rel, 0) < 600:
+        return False
+    with _locks_guard:
+        lk = _path_locks.setdefault(rel, _th.Lock())
+    if not lk.acquire(timeout=45):
+        return p.exists()
+    try:
+        if p.exists():                            # another request just brought it back
+            return True
+        if not _RESTORE_SLOTS.acquire(timeout=40):
+            return False
+        try:
+            ok = _restore(rel, p)
+        finally:
+            _RESTORE_SLOTS.release()
+        if not ok:
+            _missing[rel] = time.time()
+        return ok
+    finally:
+        lk.release()
+        with _locks_guard:
+            if not lk.locked():
+                _path_locks.pop(rel, None)
+
+
+def _restore(rel: str, p) -> bool:
     try:
         from ..db import FileMirror, SessionLocal
         with SessionLocal() as s:

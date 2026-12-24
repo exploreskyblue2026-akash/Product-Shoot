@@ -151,8 +151,8 @@ document.addEventListener("click",async e=>{if(!P)return;
   const r=e.target.closest("[data-rm]");if(r){e.stopPropagation();if(!confirm("Remove this photo from this product? It won't be used again (you can restore it in Studio)."))return;
     try{await api(`/api/products/${P.id}/photos/${r.dataset.rm}/remove`,{method:"POST"});await loadP()}catch(x){toast(x.message)}}},true);
 // slow image (file being restored from Drive): retry twice
-document.addEventListener("error",e=>{const i=e.target;if(i.tagName!="IMG"||!i.src)return;const n=+(i.dataset.retry||0);if(n>=2)return;i.dataset.retry=n+1;
-  setTimeout(()=>{const u=i.src.replace(/([?&])r=\d+/,"");i.src=u+(u.includes("?")?"&":"?")+"r="+Date.now()},2500*(n+1))},true);
+document.addEventListener("error",e=>{const i=e.target;if(i.tagName!="IMG"||!i.src||i.dataset.retry)return;i.dataset.retry=1;
+  setTimeout(()=>{if(i.isConnected)i.src=i.src+(i.src.includes("?")?"&":"?")+"r=1"},15000)},true);   // one late retry only
 let lt=null;async function loadList(){clearTimeout(lt);const ac=new AbortController(),to=setTimeout(()=>ac.abort(),25000);
   try{const r=await api("/api/review",{signal:ac.signal});L=r.items;renderList();if(!CUR){const h=+location.hash.slice(1);const f=L.find(x=>x.id==h)||view().find(x=>!x.busy&&!x.by);if(f)open_(f.id)}}
   catch(e){$("#cnt").textContent=(L.length?"":"Server is busy or starting up - ")+"retrying in 5 s…";lt=setTimeout(loadList,5000)}finally{clearTimeout(to)}}
