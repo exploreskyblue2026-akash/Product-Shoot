@@ -133,6 +133,7 @@ button.li{cursor:pointer}button.li:hover{border-color:var(--azure)}
 .qc{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px;font-size:13px}
 .qc li{display:flex;gap:6px}
 .qc .y{color:var(--ok);font-weight:800}.qc .n{color:var(--bad);font-weight:800}
+.topnav{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;margin:0 0 -30px;position:relative;z-index:2;pointer-events:none}.topnav a{pointer-events:auto}
 .flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--muted)}
 .flow span{padding:4px 8px;border-radius:3px;background:var(--surface);border:1px solid var(--line)}
 .flow span.on{background:var(--azure);border-color:var(--azure);color:var(--on-azure)}
@@ -229,15 +230,12 @@ body{margin:0}[hidden]{display:none!important}
 
     <div class="rail-foot">
       <button class="btn sm" type="button" id="logout">Sign out</button>
-      <a class="btn sm" href="/library">Library</a>
-      <a class="btn sm" href="/brands">Brands</a>
-      <a class="btn sm" href="/review">Review</a><a class="btn sm" href="/shopify">Shopify</a>
-      <a class="btn sm" href="/admin.html" id="admin-link" hidden>Admin</a>
     </div>
   </aside>
 
   <!-- ================= RIGHT: 5 SHOTS + APPROVAL ================= -->
   <main class="stage" id="top">
+    <nav class="topnav" aria-label="Pages"><a class="btn sm primary" href="/" aria-current="page">Studio</a><a class="btn sm" href="/library">Product Library</a><a class="btn sm" href="/brands">Brands</a><a class="btn sm" href="/review">Review</a><a class="btn sm" href="/shopify">Shopify</a><a class="btn sm" href="/admin.html" id="admin-link" hidden>Admin</a></nav>
     <div class="stage-h">
       <div><div class="code" id="p-code">—</div><h1 id="p-name">Select a product from the queue</h1></div>
       <div class="flow" aria-label="Progress"><span id="f1">Input</span><span id="f2">Generate</span><span id="f3">Approve</span><span id="f4">Saved</span></div>
