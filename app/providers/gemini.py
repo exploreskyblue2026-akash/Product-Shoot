@@ -65,6 +65,12 @@ def _or_default() -> str:
         return ""
 
 
+def _image_only(m: str) -> bool:
+    """Models that only make pictures (OpenRouter's /images endpoint) - never usable for QC, analysis or text."""
+    m = (m or "").lower()
+    return any(x in m for x in ("gpt-image", "dall-e", "imagen", "flux", "seedream", "recraft", "ideogram", "sunburst"))
+
+
 def _vision_override() -> str:
     """Admin 'Vision / QC model' (model_vision). When it names an OpenRouter model, every vision and text call that
     used Google's API directly (QC, product memory, titles, descriptions, style briefs) goes through OpenRouter."""
@@ -76,6 +82,9 @@ def _vision_override() -> str:
             with SessionLocal() as s:
                 v = (get_setting(s, "model_vision", "") or "").strip()
         except Exception:
+            v = ""
+        if _image_only(v):                    # an image-making model can't check images or write text: ignore it
+            print(f"[gemini] 'Vision / QC model' is set to an image-generation model ({v}) - using the default checker instead")
             v = ""
         v = v or _or_default()
         if v and "/" in v and not v.startswith("openrouter:"):

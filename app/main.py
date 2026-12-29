@@ -851,6 +851,13 @@ def get_settings(u=Depends(need("admin"))):
 
 @app.put("/api/admin/settings")
 def put_settings(body: dict, u=Depends(need("admin"))):
+    from .providers.gemini import _image_only
+    for k in ("model_vision", "model_planner"):
+        if _image_only(str(body.get(k) or "")):
+            raise HTTPException(400, f"'{body[k]}' only makes pictures - it can't check images or write text. "
+                                     f"Use it in the image (shot) model fields only; for "
+                                     f"{'Vision / QC' if k == 'model_vision' else 'Research / planner'} use e.g. "
+                                     f"openrouter:google/gemini-3-flash-preview.")
     with SessionLocal() as s:
         for k, v in body.items():
             if k in SETTING_KEYS:

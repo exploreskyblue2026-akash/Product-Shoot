@@ -15,6 +15,9 @@ def or_gate(s: Session, raw: str) -> str:
     """An 'openrouter:...' model string counts only when the OpenRouter switch in Admin is on; otherwise it's
     treated as unset (falls back to the built-in Gemini default) so a stale box never silently calls OpenRouter."""
     raw = (raw or "").strip()
+    from .providers.gemini import _image_only
+    if _image_only(raw):                  # an image-making model can't research, plan or write: use the default instead
+        return ""
     if raw.startswith("openrouter:") and not get_setting(s, "use_openrouter", False):
         from .secrets import get_secret
         if not get_secret("OPENROUTER_API_KEY"):
