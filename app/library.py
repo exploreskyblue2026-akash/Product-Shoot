@@ -14,7 +14,7 @@ from sqlalchemy import select, delete, func
 from sqlalchemy.orm import Session
 
 from .connectors import storage
-from .dataset import or_gate
+from .dataset import or_gate, text_gate
 from .db import LibImage, LibProduct, get_setting, set_setting, log
 
 IMG_EXT = (".jpg", ".jpeg", ".png", ".webp")
@@ -817,7 +817,7 @@ def study_product(s: Session, key: str, prov) -> dict:
     if not refs:
         raise ValueError("No photos for this product")
     imgs = [storage.read(r["path"]) for r in refs]
-    model = or_gate(s, get_setting(s, "model_planner", ""))
+    model = text_gate(s, get_setting(s, "model_planner", ""))
     facts = prov.study(imgs, {"name": p.name, "brand": p.brand, "category": p.category, "code": p.product_id,
                               "schema": MEMORY_SCHEMA, "model": model})
     angles = facts.pop("angles", []) or []

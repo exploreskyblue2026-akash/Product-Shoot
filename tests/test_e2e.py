@@ -2033,3 +2033,21 @@ def test_regenerate_never_hands_back_the_reused_input_photo():
         assert calls["reuse"] == 0
     finally:
         pl._reuse_input = orig
+
+
+def test_image_model_choice_keeps_openrouter_image_models(monkeypatch):
+    """GPT Image (an image-only model) must stay usable for shots; it is only refused as a checking/writing model."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", "x")
+    from app.db import SessionLocal, set_setting
+    from app.dataset import text_gate
+    with SessionLocal() as s:
+        for k in ("model_hero", "model_lifestyle", "model_use_case", "model_detail"):
+            set_setting(s, k, "openrouter:openai/gpt-image-2.6-sunburst")
+        set_setting(s, "use_openrouter", False)
+        s.commit()
+        for k in ("hero", "lifestyle", "use_case", "detail"):
+            assert pipeline._model_for(s, k)[0] == "openrouter:openai/gpt-image-2.6-sunburst"
+        assert text_gate(s, "openrouter:openai/gpt-image-2.6-sunburst") == ""
+        for k in ("model_hero", "model_lifestyle", "model_use_case", "model_detail"):
+            set_setting(s, k, "")
+        s.commit()

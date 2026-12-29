@@ -87,8 +87,9 @@ def _model_for(s: Session, kind: str) -> tuple[str, str]:
     mode = get_setting(s, "cost_mode", "economy")
     hero_m, other_m, size = config.COST_MODES.get(mode, config.COST_MODES["economy"])
     own = (get_setting(s, f"model_{kind}", "") or "").strip()      # Admin: a model chosen for this one shot
-    if own.startswith("openrouter:") and not get_setting(s, "use_openrouter", False):
-        own = ""                                                   # OpenRouter is switched off: Gemini only
+    if own.startswith("openrouter:"):
+        from .dataset import or_gate                               # same rule as everywhere else: allowed when the
+        own = or_gate(s, own)                                      # OpenRouter switch is on OR an OpenRouter key exists
     if own:
         return (own if own.startswith("openrouter:") else config.model_name(own)), size
     pick = hero_m if kind in ("hero", "detail") else other_m
@@ -376,9 +377,9 @@ def process(pid: int, only: list[int] | None = None):
                 # the reviewer's change is written INTO the whole brief (brand rules, look, facts kept), then the
                 # image is made from that rewritten brief; if the rewrite fails, the note is appended as before
                 try:
-                    from .dataset import or_gate
+                    from .dataset import text_gate
                     s.commit()
-                    base_prompt = prov.rewrite_prompt(base_prompt, note, or_gate(s, get_setting(s, "model_planner", "")))
+                    base_prompt = prov.rewrite_prompt(base_prompt, note, text_gate(s, get_setting(s, "model_planner", "")))
                 except Exception as e:
                     print(f"[pipeline] prompt rewrite failed for {p.code} shot {no}, appending the note: {str(e)[:160]}")
                     base_prompt += REVIEWER + note

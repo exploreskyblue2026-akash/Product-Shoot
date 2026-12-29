@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .connectors import storage
-from .dataset import or_gate
+from .dataset import or_gate, text_gate
 from .db import LibImage, LibProduct, Setting, get_setting, log
 
 SHOTS = ("hero", "lifestyle", "use_case", "detail")            # listing order (approved 12 Nov 2026)
@@ -364,7 +364,7 @@ def make_plan(s: Session, key: str, prov, charge=None) -> dict:
     prompt = INSTRUCTIONS.format(slots="\n".join(f"- {v}" for v in SLOT_STATIC.values()), hero_props=hero_props,
                                  look=house_look(s), static=static_rules(s), brand=brand_txt,
                                  facts=json.dumps(facts, ensure_ascii=False), schema=json.dumps(SCHEMA, ensure_ascii=False))
-    model = or_gate(s, get_setting(s, "model_planner", ""))
+    model = text_gate(s, get_setting(s, "model_planner", ""))
     s.commit()  # end the DB transaction before a long AI call (Postgres kills idle-in-transaction sessions)
     plan, used = prov.plan_product([storage.read(i.path) for i in imgs], prompt, model)
     _, bd = _brand(s, lp)
