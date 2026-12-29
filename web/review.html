@@ -49,7 +49,7 @@ section.main{min-width:0;display:grid;gap:14px;align-content:start}
 .qc{display:flex;flex-wrap:wrap;gap:4px}
 .card{border:1px solid var(--azure);border-radius:10px;padding:10px;background:var(--celeste-soft);display:grid;gap:6px;font-size:13px}
 .card h4{margin:0;font-size:13px;display:flex;justify-content:space-between;gap:6px;align-items:center}
-.card ul{margin:0;padding-left:18px}.card .why{color:var(--muted)}
+.card ul{margin:0;padding-left:18px}.iss{display:grid;gap:6px}.iss label{display:flex;gap:8px;align-items:flex-start;cursor:pointer;line-height:1.35}.iss input{margin-top:2px;width:16px;height:16px;flex:none}.mini{align-items:center}.card .why{color:var(--muted)}
 .mini{display:flex;gap:6px;flex-wrap:wrap}.mini img{width:48px;height:60px;object-fit:cover;border-radius:6px;cursor:zoom-in}
 .miss{border:1.5px dashed var(--line);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--muted);min-height:200px;font-size:13px}
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);max-width:640px;width:calc(100% - 32px);padding:0}
@@ -155,7 +155,14 @@ document.addEventListener("click",async e=>{if(!P)return;
 // slow image (file being restored from Drive): retry twice
 document.addEventListener("error",e=>{const i=e.target;if(i.tagName!="IMG"||!i.src||i.dataset.retry)return;i.dataset.retry=1;
   setTimeout(()=>{if(i.isConnected)i.src=i.src+(i.src.includes("?")?"&":"?")+"r=1"},15000)},true);   // one late retry only
-let lt=null;let wasBusy=null;function readyNotice(){const now=new Set(L.filter(x=>x.busy).map(x=>x.id));
+let lt=null;
+document.addEventListener("change",e=>{const c=e.target.closest("[data-iss]");if(!c)return;const no=c.dataset.iss;
+  const n=document.querySelectorAll(`[data-iss="${no}"]:checked`).length,b=document.querySelector(`[data-fixiss="${no}"]`);
+  if(b){b.disabled=!n;b.textContent=n?`Fix ${n} ticked issue${n>1?"s":""}`:"Fix ticked issues"}});
+document.addEventListener("click",e=>{const b=e.target.closest("[data-fixiss]");if(!b||!P)return;const no=+b.dataset.fixiss;
+  const ticked=[...document.querySelectorAll(`[data-iss="${no}"]:checked`)].map(x=>x.value);if(!ticked.length)return;
+  openDlg(no,false);$("#dlg-note").value="Fix: "+ticked.join("; ");$("#dlg-note").focus()},true);
+let wasBusy=null;function readyNotice(){const now=new Set(L.filter(x=>x.busy).map(x=>x.id));
   if(wasBusy)wasBusy.forEach(id=>{const x=L.find(y=>y.id==id);if(x&&!now.has(id))toast(`✓ New image ready for ${x.code}`,{kind:"ok",ms:9000,action:x.id==CUR?"":"Open",onAction:()=>open_(x.id)});
     if(x&&!now.has(id)&&x.id==CUR)loadP()});wasBusy=now}
 async function loadList(){clearTimeout(lt);const ac=new AbortController(),to=setTimeout(()=>ac.abort(),25000);
@@ -176,12 +183,12 @@ async function claim(){if(!CUR)return;try{const r=await api(`/api/products/${CUR
 function qcChips(s){const c=(s.qc||{}).checks||{},r=(s.qc||{}).reasons||{},bad=Object.keys(c).filter(k=>!c[k]);
   if(!Object.keys(c).length)return '<span class="chip mute">Not checked</span>';
   return bad.length?bad.map(k=>`<span class="chip bad" title="${esc(r[k]||"")}">${esc(CHK[k]||k)}</span>`).join(""):'<span class="chip ok">All QC checks pass</span>'}
-function card(s){const d=(s.qc||{}).diagnosis;if(!d)return "";const c=CAUSE[d.cause]||["info",d.cause];const ph=(P.trace.photos||[]).filter(p=>(d.better_photo_ids||[]).includes(p.id));
-  return `<div class="card" role="note" aria-label="Root cause for ${LBL[s.no]}"><h4>Root cause <span class="chip ${c[0]}">${esc(c[1])}</span></h4>
-   ${d.problems&&d.problems.length?`<ul>${d.problems.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}${d.why?`<div class="why">${esc(d.why)}</div>`:""}
-   ${d.todo&&d.todo.length?`<div><b>Before you regenerate</b><ul>${d.todo.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`:""}
-   ${ph.length?`<div><b>Better photos for this shot</b><div class="mini">${ph.map(p=>`<img src="${esc(TH(p.src,160))}" alt="Suggested photo" onclick="zoom(this.src,this.alt)">`).join("")}</div><button class="btn sm" type="button" data-usephotos="${s.no}">Use these photos</button></div>`:""}
-   ${d.cause!="none"?`<button class="btn sm primary" type="button" data-regen="${s.no}" data-usenote="1">Regenerate with this fix</button>`:""}</div>`}
+function card(s){const d=(s.qc||{}).diagnosis;if(!d)return "";const pr=d.problems||[];
+  const ph=(P.trace.photos||[]).filter(p=>(d.better_photo_ids||[]).includes(p.id));
+  return `<div class="card" role="group" aria-label="Issues found in ${LBL[s.no]}"><h4>Tick the real issues <span class="hint" style="font-weight:400">· AI can be wrong</span></h4>
+   ${pr.length?`<div class="iss">${pr.map((x,k)=>`<label><input type="checkbox" data-iss="${s.no}" value="${esc(x)}"> ${esc(x)}</label>`).join("")}</div>`:'<div class="hint">No issues found.</div>'}
+   ${ph.length?`<div class="mini" title="Suggested photos for this shot">${ph.map(p=>`<img src="${esc(TH(p.src,120))}" alt="Suggested photo" onclick="zoom(this.src,this.alt)">`).join("")}<button class="btn sm" type="button" data-usephotos="${s.no}">Use these photos</button></div>`:""}
+   ${pr.length?`<button class="btn sm primary" type="button" data-fixiss="${s.no}" disabled>Fix ticked issues</button>`:""}</div>`}
 function renderP(){const m=$("#main");if(!P){m.innerHTML='<div class="empty">Pick a product on the left.</div>';return}
   const made=P.shots.filter(s=>s.image),busy=["queue","gen"].includes(P.stage),allLocked=made.length&&made.every(s=>s.status=="approved");
   const only=(P.data&&P.data.only_shots)||[],isBusy=no=>busy&&(only.length?only.includes(no):!(P.shots[no-1]||{}).image);
