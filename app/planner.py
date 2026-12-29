@@ -35,9 +35,10 @@ SLOT_STATIC = {
             "the setting softly recedes behind it. The shoot's signature props (the same ones reused in the other 3 shots) "
             "sit around the product, related to it, never overlapping, hiding or touching its logo or printed text. "
             "Soft, diffused, even light only: no hard or sharp shadows, no harsh highlights, no direct-sun look.",
-    "lifestyle": "LIFESTYLE: the product in its owner's real world. 35-50mm look, product 30-45% of the frame and clearly "
-                 "the focus. A real moment, 3-5 props the owner really has, part of a person allowed (never a face). "
-                 "Background tells the place, softly out of focus.",
+    "lifestyle": "LIFESTYLE: the product in its owner's real world, inside the SKYBLUE SET. A wider view: 35-50mm look, "
+                 "camera pulled back so the set's wall and its far-behind objects are clearly visible (softly out of "
+                 "focus) and the room is recognisable; product 25-40% of the frame and still clearly the focus. A real "
+                 "moment, 3-5 props the owner really has, part of a person allowed (never a face).",
     "use_case": "USE CASE: the main feature being used correctly. 50-100mm macro look. Hands of the right age, natural "
                 "grip, five fingers. The correct part touches the correct surface and the result of the action is "
                 "visible. Focus on the contact point; the product's label stays readable. When the use needs a person, "
@@ -59,6 +60,42 @@ Never: sun patches, light streaks, window or blind shadow patterns, hard shadows
 Colour: neutral white balance (about 5200 K); whites stay white, no orange, peach or one-colour cast; muted, true-to-life grading.
 Materials: real textured surfaces with slight imperfection (plaster or limewash, stone, linen, paper with tooth, wood with grain); mix neutral tones, never one colour everywhere.
 Reflective parts: soft gradient highlights; never a reflected room, window or person."""
+
+# FIXED SKYBLUE SETS: the same recognisable rooms in every shoot. Only these walls, surfaces and depth are used; the
+# product's own colours appear only on props, papers and textiles (dynamic accents). Edited in Admin, one per line:
+# "Name | used for | the set".
+DEFAULT_SETS = """Studio Desk | everyday stationery, pens, erasers, pencils, notebooks, planners, desk accessories, office | a pale natural-oak desktop with fine grain in front of a warm off-white limewash wall; far behind, softly out of focus, a low oak shelf with a few plain books and a small green plant, daylight from a window on the left
+Craft Table | art supplies, paints, brushes, colours, sketchbooks, canvas, craft, clay, markers for art | a worn light-wood work table partly covered with a natural unbleached canvas cloth, in front of a soft warm-grey plaster wall; far behind, softly out of focus, a glass jar of used brushes and a small easel, daylight from a window on the left
+Kids Corner | kids and school products, school bags, pencil boxes, kids stationery, toys, learning | a light birch-wood kids' desk in front of a soft powder-blue painted wall; far behind, softly out of focus, a cork pinboard with a few plain drawings and a small round lamp, bright gentle daylight
+Premium Desk | fine writing pens, fountain pens, luxury, gifting, leather, executive | a dark walnut desktop with a cognac leather desk pad, in front of a deep charcoal-green wall; far behind, softly out of focus, a brass desk lamp (off) and a row of cloth-bound books, soft low-key window light
+Lifestyle Living | bags, wallets, travel, cameras, tech accessories, home decor, lifestyle | a pale terrazzo or light-oak side table in front of a warm sand-beige wall with a sheer linen curtain; far behind, softly out of focus, a lounge chair edge and a tall plant, soft window daylight"""
+
+
+def parse_sets(text: str) -> list[dict]:
+    out = []
+    for line in (text or "").splitlines():
+        bits = [b.strip() for b in line.split("|")]
+        if len(bits) >= 3 and bits[0] and bits[2]:
+            out.append({"name": bits[0], "for": bits[1], "set": " | ".join(bits[2:])})
+    return out
+
+
+def pick_set(sets: list[dict], wanted: str = "", hints: str = "") -> dict:
+    """The set the analysis chose (by name), else the best keyword match on the product, else the first set."""
+    if not sets:
+        return {}
+    w = (wanted or "").strip().lower()
+    for st in sets:
+        if w and (st["name"].lower() == w or st["name"].lower() in w):
+            return st
+    h = (hints or "").lower()
+    best, score = sets[0], 0
+    for st in sets:
+        n = sum(1 for k in re.split(r"[,;/]", st["for"].lower()) if k.strip() and k.strip() in h)
+        if n > score:
+            best, score = st, n
+    return best
+
 
 DEFAULT_STATIC = """Listing image, 4:5 portrait, 1200 x 1500 px; main subject near the centre.
 A real photograph from a full-frame camera with natural fine grain; never a 3D render, illustration or obvious AI look.
@@ -130,7 +167,9 @@ SCHEMA = {
                   "reference_photo": "index of the photo the image model should copy for this shot",
                   "reference_photos": "list of 1-3 photo indices for THIS shot, first = main; different shots get the photos that suit them"}
               for k in SHOTS},
-    "look": {"backdrop_family": "one colour family for all 4 shots, e.g. warm off-white and pale oak",
+    "look": {"house_set": "the NAME of one SKYBLUE SET from the list, the one that fits this product",
+             "accents": "2-3 of the product's own main colours (name + hex) used ONLY on props, papers and textiles",
+             "backdrop_family": "the chosen set's wall and surface",
              "palette": "3-4 colours (hex) that the set and props stay within, chosen from the brand palette and the product",
              "mood": "e.g. calm, bright, playful school morning", "material_rendering": "how this product's materials must look under the house light"},
     "detail_points": [{"feature": "e.g. 0.7 mm metal tip", "why": "what it does for the buyer", "label": "2-4 words, e.g. 0.7 mm POINT",
@@ -221,8 +260,12 @@ Do this in order and return ONE JSON object exactly in the schema at the end (th
    LIFESTYLE shows its world, wider, in the brand mood. Only plan angles and parts the photos actually show.
    ONE LOOK: all 4 shots of this product (and every product of this brand) must look like ONE studio session. The
    light set-up, colour temperature and finish are fixed by the HOUSE LOOK below and must never change between shots.
-   Choose in "look" one backdrop family, a 3-4 colour palette (from the brand palette and the product) and a mood that
-   every shot keeps. Only the set, props, camera angle and the product's orientation change from shot to shot.
+   SKYBLUE SETS: every shot is photographed inside ONE of the fixed SKYBLUE SETS below - pick it in look.house_set.
+   Its wall, surface and far-behind objects are FIXED: use them as written in every shot's surface and backdrop, never
+   invent another room, wall colour or surface. Hero and detail use a closer, calmer view of the same set; lifestyle
+   shows more of it. DYNAMIC STYLING: take 2-3 of the product's own main colours into look.accents and use them ONLY on
+   props, papers, cloths and small objects, so each product's styling follows the product while the set stays SKYBLUE.
+   Choose in "look" a 3-4 colour palette (the set + the product accents) and a mood that every shot keeps. Only the set, props, camera angle and the product's orientation change from shot to shot.
    SET DESIGN for every shot, like a real in-house photographer: a specific surface (material, colour, texture) and
    backdrop that suit the product's category, user and the brand palette; 1-3 props for the hero (more for lifestyle),
    each a real, plain, unbranded object with its material, colour, real size compared with the product, exact position
@@ -255,6 +298,9 @@ SLOT RULES (fixed per slot):
 HOUSE LOOK (fixed for every image):
 {look}
 
+SKYBLUE SETS (fixed rooms, pick one - Name | used for | the set):
+{sets}
+
 STUDIO RULES (always):
 {static}
 
@@ -271,6 +317,10 @@ SCHEMA (return JSON only, no markdown):
 # ---------------------------------------------------------------- inputs
 def house_look(s: Session) -> str:
     return (get_setting(s, "house_look", "") or "").strip() or DEFAULT_LOOK
+
+
+def house_sets(s: Session) -> str:
+    return (get_setting(s, "house_sets", "") or "").strip() or DEFAULT_SETS
 
 
 def static_rules(s: Session) -> str:
@@ -362,12 +412,16 @@ def make_plan(s: Session, key: str, prov, charge=None) -> dict:
     else:
         hero_props = "0-1 small props, the set itself is busy" if busy else "2-4 related props around the product"
     prompt = INSTRUCTIONS.format(slots="\n".join(f"- {v}" for v in SLOT_STATIC.values()), hero_props=hero_props,
-                                 look=house_look(s), static=static_rules(s), brand=brand_txt,
+                                 look=house_look(s), sets=house_sets(s), static=static_rules(s), brand=brand_txt,
                                  facts=json.dumps(facts, ensure_ascii=False), schema=json.dumps(SCHEMA, ensure_ascii=False))
     model = text_gate(s, get_setting(s, "model_planner", ""))
     s.commit()  # end the DB transaction before a long AI call (Postgres kills idle-in-transaction sessions)
     plan, used = prov.plan_product([storage.read(i.path) for i in imgs], prompt, model)
     _, bd = _brand(s, lp)
+    chosen = pick_set(parse_sets(house_sets(s)), ((plan.get("look") or {}).get("house_set") if isinstance(plan.get("look"), dict) else ""),
+                      " ".join(str(x) for x in (lp.category, lp.name, json.dumps(plan.get("category") or {}, ensure_ascii=False))))
+    if chosen:
+        plan["_set"] = chosen                                   # the fixed text is sent as written, never paraphrased
     plan["_brand"] = {k: bd.get(k) for k in ("brand_name", "palette_hex", "hero_backdrop", "mood_override") if bd.get(k)}
     hc = _cards(bd).get("hero") or {}
     if hc.get("scene") or hc.get("background"):
@@ -533,6 +587,30 @@ def _prop(x) -> str:
     return " - ".join(b for b in bits if b)
 
 
+def _set_block(plan: dict, kind: str) -> str:
+    """The fixed SKYBLUE set (same in every shoot) + the product-led accents (dynamic). Older plans without a stored
+    set get the best match from the default sets."""
+    st = plan.get("_set") if isinstance(plan.get("_set"), dict) else None
+    if not st:
+        cat = plan.get("category") if isinstance(plan.get("category"), dict) else {}
+        st = pick_set(parse_sets(DEFAULT_SETS), "", json.dumps(cat, ensure_ascii=False))
+    if not st:
+        return ""
+    view = {"hero": "a closer, calm view of this set: its surface clearly, the wall softly behind",
+            "detail": "a close, clean view of this set's surface, the wall a soft blur",
+            "use_case": "a medium view of this set: surface and wall clearly this room",
+            "lifestyle": "a WIDER view of this set: surface, wall and the far-behind objects visible, softly out of focus"}.get(kind, "")
+    lk = plan.get("look") if isinstance(plan.get("look"), dict) else {}
+    acc = lk.get("accents") or ""
+    if not acc:
+        cols = (plan.get("appearance") or {}).get("colours") or []
+        acc = ", ".join(f"{c.get('name', '')} {c.get('hex', '')}".strip() for c in cols[:3] if isinstance(c, dict))
+    return (f"SKYBLUE SET - {st['name']} (FIXED, the same room in every SKYBLUE shoot; never another wall colour, "
+            f"surface or room): {st['set']}. View: {view}."
+            + (f" PRODUCT ACCENTS (dynamic): the product's own colours {acc} appear ONLY on props, papers, cloths and "
+               f"small objects - never on the wall or the surface." if acc else ""))
+
+
 def render(plan: dict, kind: str, static: str, anchored: bool, approved_facts: str = "", look: str = "") -> str:
     """Labelled plain-English sections, most important first. The image model never sees raw JSON."""
     ap, idn, sh = plan.get("appearance") or {}, plan.get("identity") or {}, (plan.get("shots") or {}).get(kind) or {}
@@ -580,6 +658,7 @@ def render(plan: dict, kind: str, static: str, anchored: bool, approved_facts: s
         if (au := plan.get("audience") or {}) and kind != "hero" else "",
         ("COLOUR PLAN: " + "; ".join(f"{k} {v}" for k, v in (plan.get("colour_plan") or {}).items() if v)
          + ". Never one colour across background, surface and props.") if plan.get("colour_plan") else "",
+        _set_block(plan, kind),
         f"SET: {sh.get('scene', '')}. Surface: {sh.get('surface', '')}."
         + (f" Backdrop: {sh['backdrop']}." if sh.get("backdrop") else "")
         + f" Product: {sh.get('product_state', 'as in the photos')}.",
