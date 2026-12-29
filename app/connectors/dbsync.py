@@ -46,9 +46,27 @@ def _find(svc) -> str:
     return f[0]["id"] if f else ""
 
 
+def _local_ok(p: str) -> bool:
+    """A database already on this server's disk (persistent disk, or a restart that kept the files) is newer than the
+    Drive backup, so it must not be replaced by it."""
+    try:
+        if not os.path.exists(p):
+            return False
+        con = sqlite3.connect(p, timeout=30)
+        ok = con.execute("PRAGMA quick_check").fetchone()[0] == "ok" and \
+            con.execute("SELECT count(*) FROM sqlite_master WHERE name='products'").fetchone()[0] == 1
+        con.close()
+        return ok
+    except Exception:
+        return False
+
+
 def restore_on_boot() -> str:
     if not enabled():
         return "off"
+    if _local_ok(_path()):
+        print("[dbsync] using the database already on this server's disk (Drive backup kept as a safety copy)")
+        return "local"
     try:
         from googleapiclient.http import MediaIoBaseDownload
         svc = _drive()
