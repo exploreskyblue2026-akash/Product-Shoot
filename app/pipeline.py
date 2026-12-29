@@ -15,6 +15,14 @@ from .providers import get_provider
 
 SHOT_NAMES = {1: "hero", 2: "lifestyle", 3: "use_case", 4: "detail"}      # listing order: hero, lifestyle, use case, detail/feature
 _lock = threading.Lock()
+def _backup_soon():
+    try:
+        from .connectors import dbsync
+        dbsync.soon()
+    except Exception:
+        pass
+
+
 STOP = threading.Event()          # set by the Stop button: finish nothing new, stop between attempts
 
 
@@ -418,6 +426,7 @@ def process(pid: int, only: list[int] | None = None):
                 sh.model = used
                 _charge(s, p, "image", used, real_cost if real_cost is not None else config.image_cost(used, size), sh)
                 rel = storage.save(f"shots/{storage.safe(p.code)}/{no}-{sh.kind}-a{sh.attempts}.jpg", img)
+                _backup_soon()
                 # cheap pixel check first, only when colour_match is actually enforced (CRITICAL in light mode
                 # doesn't include it) - an outright wrong colour skips straight to retry/escalate without first
                 # spending a vision QC call that would just confirm the same thing.

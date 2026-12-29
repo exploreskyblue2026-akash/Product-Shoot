@@ -11,7 +11,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from . import config
 from .auth import RANK, current_user, hash_pw, login, need, new_token
-from .connectors import storage
+from .connectors import storage, dbsync
 from .dataset import LIB_TABLES, seed
 from .db import (Activity, LibProduct, LibraryRow, Product, Repository, SessionLocal, Shot, Source, Usage, User,
                  get_setting, init_db, log, now, set_setting)
@@ -539,6 +539,7 @@ def review_lock(pid: int, no: int, u=Depends(need("editor"))):
         else:
             sh.status = "approved"
         log(s, u.email, f"{'Locked' if sh.status == 'approved' else 'Unlocked'} {p.code} shot {no}")
+        dbsync.soon()
         s.commit()
         return {"ok": True, "status": sh.status}
 
@@ -619,6 +620,7 @@ def approve(pid: int, body: ApproveIn | None = None, u=Depends(need("editor"))):
             pipeline.STOP.clear()
             return {"ok": True, "generating": missing}
         pipeline.approve(s, p, u.email)
+        dbsync.soon()
     return {"ok": True}
 
 

@@ -125,10 +125,24 @@ def backup(force: bool = False) -> bool:
             return False
 
 
-def loop_forever(every: int = 900):
-    """Back up at most every 15 minutes, only when something changed (plus a final backup on shutdown)."""
+_soon = threading.Event()
+
+
+def soon():
+    """An important change (a shot generated, locked or saved): back up within ~2 minutes instead of up to 15, so an
+    out-of-memory restart can't roll a paid regeneration back to the old image."""
+    _soon.set()
+
+
+def loop_forever(every: int = 900, min_gap: int = 120):
+    """Back up every 15 minutes when something changed, or ~2 minutes after an important change (never more often
+    than every 2 minutes, to keep the upload traffic small)."""
     while True:
-        time.sleep(every)
+        _soon.wait(timeout=every)
+        wait = min_gap - (time.time() - _state["last_ok"])
+        if wait > 0:
+            time.sleep(wait)
+        _soon.clear()
         backup()
 
 
