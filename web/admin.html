@@ -292,5 +292,6 @@ loaders.rules();
 document.getElementById("rec-go").onclick=async()=>{const b=document.getElementById("rec-go"),o=document.getElementById("rec-out"),l=document.getElementById("rec-link").value.trim();if(!l)return;b.disabled=true;o.textContent="Reading Drive and downloading approved shots… this can take a few minutes";
 try{const r=await fetch("/api/admin/recover-from-drive",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({link:l})});const j=await r.json();if(!r.ok)throw new Error(j.detail||r.status);o.textContent=`Recovered ${j.added.length} product(s) of ${j.found} found`+(j.skipped.length?`; ${j.skipped.length} were already here`:"")}catch(e){o.textContent=e.message}finally{b.disabled=false}};
 </script>
+<script src="/ux.js"></script>
 </body>
 </html>

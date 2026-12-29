@@ -285,5 +285,6 @@ $("#lq-retryall").onclick=async()=>{const codes=(D.lqueue||[]).filter(x=>["needs
   try{await api("/api/library/queue/retry",{method:"POST",body:{text:codes.join("\n")}});toast(`Retrying ${codes.length} code(s)…`);poll()}catch(x){toast(x.message)}};
 </script>
 <script src="/zoom.js"></script>
+<script src="/ux.js"></script>
 </body>
 </html>

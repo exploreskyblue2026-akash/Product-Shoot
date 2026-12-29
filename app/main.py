@@ -133,6 +133,11 @@ def zoom_js():
     return FileResponse(config.WEB_DIR / "zoom.js", media_type="application/javascript")
 
 
+@app.get("/ux.js")
+def ux_js():
+    return FileResponse(config.WEB_DIR / "ux.js", media_type="application/javascript")
+
+
 @app.get("/studio.css")
 def css():
     return FileResponse(config.WEB_DIR / "studio.css", media_type="text/css")

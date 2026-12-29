@@ -148,13 +148,18 @@ document.addEventListener("drop",async e=>{const z=e.target.closest("[data-drop]
 document.addEventListener("click",async e=>{if(!P)return;
   const u=e.target.closest("[data-use]");if(u){const no=+u.dataset.use,id=+u.dataset.pid,z0=(P.shot_refs||{})[KIND[no]]||{photos:[]};let ids=z0.photos.map(p=>p.id);
     ids=ids.includes(id)?ids.filter(x=>x!=id):[...ids,id];if(ids.length>3)return toast("Up to 3 photos per shot");try{await setRefs(no,ids)}catch(x){toast(x.message)}return}
-  const r=e.target.closest("[data-rm]");if(r){e.stopPropagation();if(!confirm("Remove this photo from this product? It won't be used again (you can restore it in Studio)."))return;
-    try{await api(`/api/products/${P.id}/photos/${r.dataset.rm}/remove`,{method:"POST"});await loadP()}catch(x){toast(x.message)}}},true);
+  const r=e.target.closest("[data-rm]");if(r){e.stopPropagation();const pid=P.id,iid=r.dataset.rm;const box=r.closest(".ip");if(box)box.style.opacity=".3";
+    try{await api(`/api/products/${pid}/photos/${iid}/remove`,{method:"POST"});await loadP();
+      toast("Photo removed",{action:"Undo",onAction:async()=>{try{await api(`/api/products/${pid}/photos/${iid}/restore`,{method:"POST"});if(P&&P.id==pid)await loadP();toast("✓ Photo restored")}catch(x){toast(x.message)}}})}
+    catch(x){if(box)box.style.opacity="";toast(x.message)}}},true);
 // slow image (file being restored from Drive): retry twice
 document.addEventListener("error",e=>{const i=e.target;if(i.tagName!="IMG"||!i.src||i.dataset.retry)return;i.dataset.retry=1;
   setTimeout(()=>{if(i.isConnected)i.src=i.src+(i.src.includes("?")?"&":"?")+"r=1"},15000)},true);   // one late retry only
-let lt=null;async function loadList(){clearTimeout(lt);const ac=new AbortController(),to=setTimeout(()=>ac.abort(),25000);
-  try{const r=await api("/api/review",{signal:ac.signal});L=r.items;renderList();if(!CUR){const h=+location.hash.slice(1);const f=L.find(x=>x.id==h)||view().find(x=>!x.busy&&!x.by);if(f)open_(f.id)}}
+let lt=null;let wasBusy=null;function readyNotice(){const now=new Set(L.filter(x=>x.busy).map(x=>x.id));
+  if(wasBusy)wasBusy.forEach(id=>{const x=L.find(y=>y.id==id);if(x&&!now.has(id))toast(`✓ New image ready for ${x.code}`,{kind:"ok",ms:9000,action:x.id==CUR?"":"Open",onAction:()=>open_(x.id)});
+    if(x&&!now.has(id)&&x.id==CUR)loadP()});wasBusy=now}
+async function loadList(){clearTimeout(lt);const ac=new AbortController(),to=setTimeout(()=>ac.abort(),25000);
+  try{const r=await api("/api/review",{signal:ac.signal});L=r.items;readyNotice();renderList();if(!CUR){const h=+location.hash.slice(1);const f=L.find(x=>x.id==h)||view().find(x=>!x.busy&&!x.by);if(f)open_(f.id)}}
   catch(e){$("#cnt").textContent=(L.length?"":"Server is busy or starting up - ")+"retrying in 5 s…";lt=setTimeout(loadList,5000)}finally{clearTimeout(to)}}
 function view(){const q=$("#q").value.trim().toLowerCase(),b=$("#brand").value;
   return L.filter(x=>(!q||(x.code+" "+(x.name||"")).toLowerCase().includes(q))&&(!b||x.brand==b)&&
@@ -163,7 +168,7 @@ function dots(x){return [1,2,3,4].map(n=>{const c=x.locked.includes(n)?"ok":(x.m
 function renderList(){const bs=[...new Set(L.map(x=>x.brand).filter(Boolean))].sort(),sel=$("#brand"),h='<option value="">All brands</option>'+bs.map(b=>`<option${b==sel.value?" selected":""}>${esc(b)}</option>`).join("");
   if(sel.dataset.h!==h){sel.innerHTML=h;sel.dataset.h=h}
   const v=view();$("#cnt").textContent=`${L.filter(x=>!x.busy).length} to review`+(L.some(x=>x.busy)?` · ${L.filter(x=>x.busy).length} regenerating`:"");
-  $("#list").innerHTML=v.map(x=>`<button type="button" class="it" role="listitem" data-id="${x.id}" aria-current="${x.id==CUR}">${x.thumb?`<img src="${esc(TH(x.thumb,120))}" alt="" loading="lazy">`:'<span class="ph"></span>'}
+  $("#list").innerHTML=v.map(x=>`<button type="button" class="it${x.busy?" ux-genning":""}" role="listitem" data-id="${x.id}" aria-current="${x.id==CUR}">${x.thumb?`<img src="${esc(TH(x.thumb,120))}" alt="" loading="lazy">`:'<span class="ph"></span>'}
     <span class="t"><b>${esc(x.code)}</b><div class="nm">${esc(x.name||"")}</div><div class="dots">${dots(x)}${x.fails?` <span class="chip bad" style="font-size:10px;padding:0 6px">${x.fails} QC</span>`:""}${x.busy?' <span class="chip info" style="font-size:10px;padding:0 6px">regenerating</span>':""}${x.error?' <span class="chip bad" style="font-size:10px;padding:0 6px">error</span>':""}</div>${x.by?`<div class="who">Being reviewed by ${esc(x.by.split("@")[0])}</div>`:""}</span></button>`).join("")||'<div class="empty" style="margin:12px">Nothing here.</div>'}
 async function open_(id){CUR=id;renderList();history.replaceState(null,"",`#${id}`);await loadP(true);claim()}
 async function loadP(scroll){if(!CUR)return;try{P=await api(`/api/products/${CUR}`);renderP();if(scroll)window.scrollTo({top:0})}catch(e){toast(e.message)}}
@@ -179,8 +184,10 @@ function card(s){const d=(s.qc||{}).diagnosis;if(!d)return "";const c=CAUSE[d.ca
    ${d.cause!="none"?`<button class="btn sm primary" type="button" data-regen="${s.no}" data-usenote="1">Regenerate with this fix</button>`:""}</div>`}
 function renderP(){const m=$("#main");if(!P){m.innerHTML='<div class="empty">Pick a product on the left.</div>';return}
   const made=P.shots.filter(s=>s.image),busy=["queue","gen"].includes(P.stage),allLocked=made.length&&made.every(s=>s.status=="approved");
+  const only=(P.data&&P.data.only_shots)||[],isBusy=no=>busy&&(only.length?only.includes(no):!(P.shots[no-1]||{}).image);
+  P.shots.forEach(s=>{if(!isBusy(s.no))uxSinceClear(P.id+":"+s.no)});
   m.innerHTML=`<div class="banner" id="claim" hidden></div>
-  <div class="ph-h"><div><div class="code">${esc(P.code)} · ${esc(P.brand||"")}</div><h1>${esc(P.name||P.code)}</h1>
+  <div class="ph-h"><div><div class="code"><span data-copy="${esc(P.code)}" title="Click to copy the code">${esc(P.code)}</span> · ${esc(P.brand||"")}</div><h1>${esc(P.name||P.code)}</h1>
     <div class="hint">${made.length} of 4 shots made · ${made.filter(s=>s.status=="approved").length} locked${busy?" · regenerating…":""}${P.error?` · <span style="color:var(--bad,#dc2626)">${esc(P.error.slice(0,160))}</span>`:""}</div></div>
     <div class="acts"><button class="btn primary" type="button" id="save" ${made.length&&!busy?"":"disabled"} title="Lock every shot and save the product (S)">${allLocked?"Save":"Lock all & save"}</button>
     <button class="btn" type="button" id="next" title="Next product (N)">Next ▸</button>
@@ -188,12 +195,12 @@ function renderP(){const m=$("#main");if(!P){m.innerHTML='<div class="empty">Pic
   <div class="shots">${P.shots.map(s=>s.image?`<article data-drop="${s.no}" class="shot${s.status=="approved"?" locked":""}" aria-label="${LBL[s.no]}">
      <div class="img" data-zoom="${esc(s.image)}"><img src="${esc(TH(s.image,600))}" alt="${LBL[s.no]} of ${esc(P.name||P.code)}" loading="lazy">
        <div class="lab"><span class="chip">${LBL[s.no]}</span>${s.status=="approved"?'<span class="chip ok">Locked</span>':""}</div>
-       ${busy&&(P.data.only_shots||[]).includes(s.no)?'<div class="busy">Regenerating…</div>':""}</div>
+       ${isBusy(s.no)?uxGenPanel(P.id+":"+s.no,P.stage=="gen"):""}</div>
      <div class="b"><div class="refs">Copies: ${refThumbs(s.no)}</div><div class="qc">${qcChips(s)}</div>
        <div class="acts"><button class="btn sm" type="button" data-lock="${s.no}" ${busy?"disabled":""}>${s.status=="approved"?"Unlock":"🔒 Lock"}</button>
        <button class="btn sm" type="button" data-diag="${s.no}" ${busy?"disabled":""} title="Find out why this shot is off before regenerating">🔍 Find the cause</button>
        <button class="btn sm" type="button" data-regen="${s.no}" ${busy||s.status=="approved"?"disabled":""}>↻ Regenerate</button></div>
-       ${card(s)}</div></article>`:`<div class="miss shot" data-drop="${s.no}"><b>${LBL[s.no]}</b>not made yet${busy?"":`<button class="btn sm" type="button" data-regen="${s.no}">Generate</button>`}</div>`).join("")}</div>${inputs()}`;
+       ${card(s)}</div></article>`:`<div class="miss shot" data-drop="${s.no}" style="position:relative"><b>${LBL[s.no]}</b>not made yet${busy?"":`<button class="btn sm" type="button" data-regen="${s.no}">Generate</button>`}${isBusy(s.no)?uxGenPanel(P.id+":"+s.no,P.stage=="gen"):""}</div>`).join("")}</div>${inputs()}`;
   claim()}
 function shotRefIds(no){const z=(P.shot_refs||{})[KIND[no]]||{photos:[]};if(z.photos.length)return z.photos.map(p=>p.id);const s=P.shots.find(x=>x.no==no)||{};return (s.sent_ids||[]).filter(Boolean)}
 function openDlg(no,useNote){dlgNo=no;const s=P.shots.find(x=>x.no==no)||{},d=(s.qc||{}).diagnosis;
@@ -232,5 +239,6 @@ setInterval(()=>{if(!document.hidden)claim()},30000);
 loadList();
 </script>
 <script src="/zoom.js"></script>
+<script src="/ux.js"></script>
 </body>
 </html>
