@@ -1606,7 +1606,10 @@ def test_input_photo_reused_for_a_slot_without_generation():
     from app.connectors import storage as _st
     with SessionLocal() as s:
         pid = max((x for x in s.query(Product).all() if (x.data or {}).get("lib_key") == "KR1805BR"), key=lambda x: x.id).id
-    pipeline.process(pid, only=[4])                          # the shoot sheet of an earlier test may ask for shot 1 only
+    with SessionLocal() as s:                                # the shoot sheet of an earlier test may ask for shot 1 only
+        made = any(sh.no == 4 and sh.image_path for sh in s.get(Product, pid).shots)
+    if not made:
+        pipeline.process(pid, only=[4])                      # first time this shot is made: reuse is allowed
     with SessionLocal() as s:
         p = s.get(Product, pid)
         det = next(sh for sh in p.shots if sh.no == 4)
@@ -2004,3 +2007,29 @@ def test_review_tab_list_claim_diagnose_lock_regen_and_lane():
             c.post(f"/api/products/{pid}/shots/{s['no']}/lock")
     assert c.post(f"/api/products/{pid}/approve", json={"save_now": True}).json()["ok"]
     assert all(x["id"] != pid for x in c.get("/api/review").json()["items"])
+
+
+def test_regenerate_never_hands_back_the_reused_input_photo():
+    """A regenerate (note + chosen photos) must make a new AI image, not reuse the input photo as-is."""
+    from app import pipeline as pl
+    calls = {"reuse": 0}
+    orig = pl._reuse_input
+    def spy(*a, **k):
+        calls["reuse"] += 1
+        return orig(*a, **k)
+    pl._reuse_input = spy
+    try:
+        c = client()
+        p = (SAMPLES / "CAM-AOC-12_front.png")
+        c.post("/api/sources/upload", files=[("files", ("REUSE-T-1_front.png", p.read_bytes(), "image/png"))])
+        c.post("/api/autopilot", json={"autopilot": True})
+        while pl.tick():
+            pass
+        pid = next(x["id"] for x in c.get("/api/review").json()["items"] if x["code"] == "REUSE-T-1")
+        calls["reuse"] = 0
+        assert c.post(f"/api/products/{pid}/regenerate", json={"shot": 4, "note": "closer crop", "from_review": True}).json()["ok"]
+        while pl.tick():
+            pass
+        assert calls["reuse"] == 0
+    finally:
+        pl._reuse_input = orig

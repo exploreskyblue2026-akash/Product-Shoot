@@ -318,10 +318,14 @@ def process(pid: int, only: list[int] | None = None):
             model, size = _model_for(s, sh.kind)
             note = (sh.note or "").strip()
             override = (((p.data or {}).get("prompt_override") or {}).get(str(no)) or "").strip()
+            remake = bool(sh.image_path)                 # this shot already has an image: a person asked for a new one
             sh.status, sh.model, sh.rule_version, sh.qc = "gen", model, rv.version, {}
             s.commit()
             # a supplied photo that already fits this slot is used as it is, or after a small edit (never the hero)
-            if sh.kind != "hero" and not override and get_setting(s, "reuse_inputs", True):
+            # ...but never when a person asked for a new image: a regenerate (with or without a note), or photos placed by
+            # hand for this shot. Reusing there handed back the same input photo and ignored the note.
+            asked = remake or bool(note) or bool((((p.data or {}).get("shot_refs") or {}).get(sh.kind)))
+            if sh.kind != "hero" and not override and not asked and get_setting(s, "reuse_inputs", True):
                 if _reuse_input(s, p, sh, rec, prov, model, size, rv, qc_mode):
                     continue
             hero_ref = None
